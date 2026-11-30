@@ -823,14 +823,12 @@ class EltakoYamlBinarySensor(EltakoYamlEntity, BinarySensorEntity):
                     raw_state = None
 
                 if raw_state == 0x0D:
-                    # Confirmed F4USM61B mapping:
-                    # mode 3: 0x0D = movement
-                    # mode 6: 0x0D = free (inverted operating mode)
-                    state = mode == 3
+                    # The F4USM61B already inverts its transmitted status in
+                    # mode 6.  Interpret the received A5-08-01 status normally
+                    # in BOTH modes; otherwise mode 6 is inverted twice.
+                    state = True
                 elif raw_state == 0x0F:
-                    # mode 3: 0x0F = free
-                    # mode 6: 0x0F = movement
-                    state = mode == 6
+                    state = False
                 else:
                     _LOGGER.debug(
                         "Ignoring unsupported F4USM61B motion value mode=%s raw=%r id=%s",
