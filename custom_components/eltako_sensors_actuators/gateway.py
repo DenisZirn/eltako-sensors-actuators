@@ -2580,6 +2580,32 @@ def _build_teach_in_message(device: dict[str, Any], gateway_type: str | None = N
             "FKS-SV wird bidirektional eingelernt: Integration aktiv lassen und den Taster am Ventil kurz druecken"
         )
 
+    # FUTH55D/FUTH55ED/FUTH65D receives a controller teach-in (GFVS path).
+    # 40-30-0D-87 is the *outgoing* FUTH sensor teach-in for FHK actors,
+    # not the learn telegram accepted by the FUTH under Learn > Controller.
+    raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
+    technical_model = str(
+        device.get("device_type") or raw.get("device_type")
+        or device.get("model") or raw.get("model") or ""
+    ).strip().upper()
+    name_model = str(device.get("name") or raw.get("name") or "").strip().upper()
+    is_futh_controller = any(
+        model in (technical_model or name_model)
+        for model in ("FUTH55", "FUTH65D")
+    )
+    if platform == "climate" and is_futh_controller and (
+        sender_eep == "A5-10-06" or device_eep == "A5-10-06"
+    ):
+        _LOGGER.info(
+            "ELTAKO FUTH controller teach-in: payload=40-30-0D-85 status=80 device=%s",
+            device.get("name"),
+        )
+        return [
+            build_regular_4bs(
+                address, bytes.fromhex("40300D85"), status=0x80, outgoing=True
+            )
+        ]
+
     # FHK61-230V: MiniSafe2/DolphinView reference (2026-11-25) uses
     # 40-30-0D-85. Keep the existing 40-30-0D-87 for other A5-10-06 models.
     if is_fhk61_230v_temperature_profile(device):
