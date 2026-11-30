@@ -155,7 +155,7 @@ def _gateway_label(gateway: dict[str, Any], index: int, device_count: int) -> st
     gateway_id = _clean_string(gateway.get("id")) or str(index + 1)
     device_type = _clean_string(gateway.get("device_type")) or "unknown"
     base_id = _clean_string(gateway.get("base_id")) or "keine Base-ID"
-    suffix = "Geraet" if device_count == 1 else "Geraete"
+    suffix = "Gerät" if device_count == 1 else "Geräte"
     return f"Gateway {gateway_id}: {device_type} / {base_id} - {device_count} {suffix}"
 
 
