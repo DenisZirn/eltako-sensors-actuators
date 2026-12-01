@@ -20,6 +20,8 @@ from test_series14_controller_echo import SERIES14_MODELS, _entity, _state
 
 ids = _load(f"{PKG}.bus.ids", INTEGRATION / "bus" / "ids.py")
 ftr = _load(f"{PKG}.ftr_profiles", INTEGRATION / "ftr_profiles.py")
+identity = _load(f"{PKG}.model_identity", INTEGRATION / "model_identity.py")
+fsm60b = _load(f"{PKG}.fsm60b", INTEGRATION / "fsm60b.py")
 
 
 def _gateway_rx_handler():
@@ -64,7 +66,14 @@ def _gateway_rx_handler():
         "is_ftr_temperature_device": ftr.is_ftr_temperature_device,
         "normalize_ftr_4bs": ftr.normalize_ftr_4bs,
         "_normalize_device_specific_decoded": _source_function(
-            "gateway.py", "_normalize_device_specific_decoded"
+            "gateway.py", "_normalize_device_specific_decoded", globals={
+                "device_identity_text": identity.device_identity_text,
+                "is_fsm60b_mode3": fsm60b.is_fsm60b_mode3,
+                "normalize_fsm60b_mode3": fsm60b.normalize_fsm60b_mode3,
+                "is_fsm60b_rocker": fsm60b.is_fsm60b_rocker,
+                "fsm60b_rocker_mode": fsm60b.fsm60b_rocker_mode,
+                "fsm60b_mode2_rps_state": fsm60b.fsm60b_mode2_rps_state,
+            }
         ),
         "EltakoTelegram": SimpleNamespace,
         "_LOGGER": logging.getLogger("eltako-f64-echo-test"),
