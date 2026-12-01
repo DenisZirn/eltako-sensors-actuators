@@ -226,6 +226,7 @@ def make_climate(kind, *, native=None, external=20.0, source="external", restore
     e._is_fhk61u = "FHK61U" in kind
     e._is_fhk61 = "FHK61" in kind and not e._is_fhk61u
     e._is_fhk61_230v = eep10.is_fhk61_230v_temperature_profile(device)
+    e._is_futh55_controller = False
     e._target_temperature = 21.0
     e._attr_min_temp = 8.0 if e._is_fks_sv else 16.0
     e._attr_max_temp = 28.0 if e._is_fks_sv else 25.0
