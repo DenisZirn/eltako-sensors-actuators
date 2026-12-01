@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .model_identity import device_identity_text
+
 import asyncio
 import logging
 from typing import Any
@@ -7,6 +9,8 @@ from typing import Any
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
 from homeassistant.helpers import entity_registry as er
 
+from .futh_profiles import is_futh, normalize_futh_devices
+from .fsm60b import is_fsm60b_mode2, is_fsm60b_rocker, fsm60b_rocker_mode, fsm60b_mode2_rps_state, is_fsm60b_mode3, is_fsm60b_mode4
 from .const import CONF_DEVICES, DOMAIN
 from .diagnostics import diagnostic_event
 from .device_profiles import is_fws81_device, is_legacy_frw_device
@@ -85,11 +89,11 @@ def _is_wall_rocker_device(device: dict[str, Any]) -> bool:
     models = ("F2T55", "F4T55E", "FT55", "F6-02-01-2CH", "F6-02-01-4CH")
     if identity:
         return any(model in identity for model in models)
-    technical = " ".join(_device_identity_values(device))
+    technical = device_identity_text(device)
     if any(model in technical for model in models):
         return True
     # Legacy only when EEDTOY supplies no explicit device_type.
-    legacy = _legacy_device_name_text(device)
+    legacy = _legacy_device_name_text(device) if not technical else ""
     return any(model in legacy for model in ("F2T55", "F4T55E", "FT55"))
 
 
@@ -114,7 +118,7 @@ def _rocker_position_count(device: dict[str, Any]) -> int | None:
     if count in {2, 4}:
         return count
 
-    technical = " ".join(_device_identity_values(device))
+    technical = device_identity_text(device)
     if "F6-02-01-2CH" in technical or "F2T55" in technical:
         return 2
     if "F6-02-01-4CH" in technical or "F4T55E" in technical or "FT55" in technical:
@@ -136,7 +140,7 @@ def _is_two_channel_wall_rocker(device: dict[str, Any]) -> bool:
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
     data = {**entry.data, **entry.options}
     gateway = hass.data[DOMAIN][entry.entry_id]
-    devices = data.get(CONF_DEVICES) or []
+    devices = normalize_futh_devices(data.get(CONF_DEVICES) or [])
 
     entities: list[BinarySensorEntity] = _gateway_binary_entities(gateway)
 
@@ -262,6 +266,10 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
                 )
             continue
 
+        if is_futh(device) and eep in {"A5-10-06", "A5-10-12"}:
+            # FUTH climate/sensor profiles expose no standalone frost or
+            # operating-mode binary sensors.
+            continue
         if _is_futh55ed_device(device):
             mode = _futh55ed_mode(device)
             if mode == "two_point" and eep == "A5-38-08":
@@ -329,7 +337,7 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
                     )
                 )
         elif eep == "A5-30-01":
-            # FSM60B Betriebsart 4: ausschließlich Kontakteingang.
+            # Keep the existing contact entity and its unique ID unchanged.
             entities.append(
                 EltakoYamlBinarySensor(
                     gateway,
@@ -339,6 +347,17 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
                     suffix="Kontakt offen",
                 )
             )
+            if is_fsm60b_mode4(device):
+                # HA BinarySensorDeviceClass.BATTERY: ON means battery LOW.
+                entities.append(
+                    EltakoYamlBinarySensor(
+                        gateway,
+                        device,
+                        "battery_low",
+                        BinarySensorDeviceClass.BATTERY,
+                        suffix="Batterie niedrig",
+                    )
+                )
         elif eep in ("A5-07-01", "A5-08-01") and platform in ("sensor", "binary_sensor"):
             # FBH/FBHT uses one telegram for the physical movement state in both
             # FBH mode (A5-08-01) and TF mode (A5-07-01). Do not route these
@@ -704,6 +723,12 @@ class EltakoYamlBinarySensor(EltakoYamlEntity, BinarySensorEntity):
             # translation_key when _attr_name is absent, not when it is None.
             if hasattr(self, "_attr_name"):
                 del self._attr_name
+        # Preserve FUTH functional labels if HA's custom translations have
+        # not loaded after replacing an offline integration build.
+        if _is_futh55ed_device(device) and normalize_eep(device.get("eep")) in {"A5-10-06", "A5-10-12"}:
+            if suffix in {"Frostschutz", "Heizanforderung", "Sommerbetrieb"}:
+                self._attr_name = suffix
+                self._attr_translation_key = None
         self._inverted = bool(inverted)
         self._state = None
         self._attr_device_class = device_class
@@ -727,6 +752,30 @@ class EltakoYamlBinarySensor(EltakoYamlEntity, BinarySensorEntity):
     def _handle_telegram(self, telegram) -> None:
         if str(telegram.sender_id).upper() != str(self.device_config.get("id")).upper():
             return
+
+        # FSM60B BA2's 0x70/0x50 are latched ON/OFF commands, not
+        # pressed/released booleans. Some historical YAML imports contain the
+        # BA2 model only in the technical profile_key (not operating_mode).
+        # The distinct BA2 RPS codes also allow a safe fallback when the mode
+        # is unspecified; BA1 sends 0x10/0x00 and keeps its working logic.
+        if self.key == "pressed" and is_fsm60b_rocker(self.device_config):
+            decoded = telegram.decoded or {}
+            if decoded.get("tx_echo") or decoded.get("org") not in ("0x05", 0x05, None):
+                return
+            action = decoded.get("button_action", decoded.get("value"))
+            explicit_mode = fsm60b_rocker_mode(self.device_config)
+            if explicit_mode == 2 or explicit_mode is None:
+                state = fsm60b_mode2_rps_state(action)
+                if state is not None:
+                    if self._state != state:
+                        self._state = state
+                        self.schedule_update_ha_state()
+                    return
+                if explicit_mode == 2:
+                    # No state change on BA2 releases or unrelated RPS codes.
+                    return
+            # Explicit BA1 or BA1-compatible unknown mode: fall through to
+            # existing momentary pressed/released behavior.
 
         # F4USM61B mode 8 (A5-07-01) sends while E1/E3 is occupied but no
         # separate clear telegram. Each channel entity owns an independent
@@ -800,6 +849,16 @@ class EltakoYamlBinarySensor(EltakoYamlEntity, BinarySensorEntity):
             )
             return
 
+        if (
+            (is_fsm60b_mode3(self.device_config) and self.key == "moisture")
+            or (is_fsm60b_mode4(self.device_config) and self.key in {"open", "battery_low"})
+        ) and (
+            telegram.decoded.get("learn")
+            or telegram.decoded.get("learn_telegram")
+            or telegram.decoded.get("ignored")
+        ):
+            # No contact/moisture/battery changes from teach-in or invalid data.
+            return
         if _is_ffg7b_device(self.device_config):
             enrich_ffg7b_decoded(telegram.decoded)
         if self.key not in telegram.decoded:
@@ -823,14 +882,12 @@ class EltakoYamlBinarySensor(EltakoYamlEntity, BinarySensorEntity):
                     raw_state = None
 
                 if raw_state == 0x0D:
-                    # Confirmed F4USM61B mapping:
-                    # mode 3: 0x0D = movement
-                    # mode 6: 0x0D = free (inverted operating mode)
-                    state = mode == 3
+                    # The F4USM61B already inverts its transmitted status in
+                    # mode 6. Interpret A5-08-01 status normally in both modes;
+                    # otherwise mode 6 is inverted twice.
+                    state = True
                 elif raw_state == 0x0F:
-                    # mode 3: 0x0F = free
-                    # mode 6: 0x0F = movement
-                    state = mode == 6
+                    state = False
                 else:
                     _LOGGER.debug(
                         "Ignoring unsupported F4USM61B motion value mode=%s raw=%r id=%s",

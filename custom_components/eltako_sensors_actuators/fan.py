@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .model_identity import device_identity_text, technical_device_type, is_model
+
 import logging
 from typing import Any
 
@@ -18,22 +20,10 @@ def _address(value: Any) -> str:
 
 def _is_f2l14(device: dict[str, Any]) -> bool:
     family = str(device.get("device_family") or "").strip().upper()
-    if family == "F2L14":
+    if family == "F2L14" and not technical_device_type(device):
         return True
     raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    text = " ".join(
-        str(value or "")
-        for value in (
-            device.get("name"),
-            device.get("model"),
-            device.get("device_type"),
-            raw.get("name"),
-            raw.get("model"),
-            raw.get("device_type"),
-            raw.get("device_family"),
-        )
-    ).upper()
-    return "F2L14" in text
+    return is_model(device, "F2L14")
 
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:

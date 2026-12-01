@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .model_identity import is_model
+
 
 def _text(value: Any) -> str:
     return str(value or "").strip().upper()
@@ -89,6 +91,27 @@ def decode_actuator_feedback(
     eep = _device_eep(device)
     org = _text(result.get("org"))
     data = _data_bytes(result)
+
+    # FRGBW71L is a color actuator, not a generic 4BS on/off dimmer.
+    # The latter can mistake a zero-valued color channel for global OFF,
+    # causing blue=255 to jump back to 0 shortly after light.turn_on.
+    # Only genuine 07-3F-7F component confirmations (DB0=0x0E) should
+    # change the RGB state. Outgoing controller echoes (DB0=0x0F) must not.
+    if is_model(device, "FRGBW71L"):
+        physical = _physical_sender(result, logical_sender_id)
+        if physical != _address(device.get("id")):
+            return None
+        kind = result.get("telegram_type")
+        if kind == "frgbw_confirmation" and result.get("component") in {
+            "red", "green", "blue", "white"
+        }:
+            result["feedback_source"] = "physical_actuator"
+            return result
+        if kind == "frgbw_dimmer_status":
+            # Expose for diagnostics; the light deliberately ignores it.
+            result["feedback_source"] = "physical_actuator"
+            return result
+        return None
 
     # FSB61/FJ62 wireless cover feedback observed in field captures:
     # RPS 0x01/0x02 starts movement. A following 4BS telegram with DB3=0x00,

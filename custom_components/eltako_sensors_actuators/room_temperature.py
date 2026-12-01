@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .model_identity import device_identity_text, technical_device_type, is_model
+
 """Shared room-temperature assignment helpers for ELTAKO climate actuators."""
 
 import math
@@ -54,28 +56,12 @@ def _device_option(device: dict[str, Any], key: str, default: Any = None) -> Any
     return raw.get(key, default)
 
 
-def technical_device_type(device: Any) -> str:
-    if not isinstance(device, dict):
-        return ""
-    raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    return str(device.get("device_type") or raw.get("device_type") or "").strip().upper()
+# Shared EEDTOY technical identity is imported from model_identity.
 
 
 def _legacy_device_text(device: dict[str, Any]) -> str:
-    raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    return " ".join(
-        str(value or "")
-        for value in (
-            device.get("name"),
-            device.get("model"),
-            device.get("eltako"),
-            device.get("device_family"),
-            raw.get("name"),
-            raw.get("model"),
-            raw.get("eltako"),
-            raw.get("device_family"),
-        )
-    ).upper()
+    # With device_type present, never infer another model from the display name.
+    return device_identity_text(device)
 
 
 def is_fks_sv_device(device: Any) -> bool:

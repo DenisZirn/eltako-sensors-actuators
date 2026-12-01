@@ -30,6 +30,9 @@
           "yaml": "EEDTOY YAML importieren oder ersetzen",
           "diagnostics": "Funk / Bus Diagnose",
           "room_temperature_assignment": "Raumtemperatursensor zuweisen"
+        },
+        "data": {
+          "menu_choice": "Funktion auswählen"
         }
       },
       "connection": {
@@ -123,6 +126,15 @@
         "description": "Aktuelle Zuordnung: {current_assignment}\n\nWähle eine Home-Assistant-Sensor-Entity mit Temperaturwert. Geeignete °C/°F-Sensoren werden unabhängig von der verwendeten Integration unterstützt.",
         "data": {
           "external_temperature_entity": "Externer Raumtemperatursensor"
+        }
+      },
+      "main_menu": {
+        "title": "ELTAKO Sensors & Actuators konfigurieren",
+        "menu_options": {
+          "connection": "Gateway / seriellen Anschluss ändern",
+          "yaml": "EEDTOY YAML importieren oder ersetzen",
+          "diagnostics": "Funk / Bus Diagnose",
+          "room_temperature_assignment": "Raumtemperatursensor zuweisen"
         }
       }
     },

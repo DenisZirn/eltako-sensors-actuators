@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from .model_identity import device_identity_text, technical_device_type, is_model
+
 import logging
 from typing import Any
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.exceptions import HomeAssistantError
 
+from .futh_profiles import is_futh, normalize_futh_devices
 from .const import CONF_DEVICES, DOMAIN
 from .entity_base import EltakoGatewayEntity, EltakoYamlEntity, normalize_eep, normalize_platform
 from .bus.operating_mode import heating_operating_mode_family
@@ -21,7 +24,7 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
     # both dictionaries. Without this merge the button platform only created
     # the gateway reconnect button and never saw the imported actuators.
     data = {**entry.data, **entry.options}
-    devices = data.get(CONF_DEVICES) or []
+    devices = normalize_futh_devices(data.get(CONF_DEVICES) or [])
 
     entities: list[ButtonEntity] = [EltakoReconnectGatewayButton(gateway)]
     teach_in_count = 0
@@ -87,9 +90,8 @@ def _device_name(device: dict[str, Any]) -> str:
 def _is_rgbw_device(device: dict[str, Any]) -> bool:
     eep = normalize_eep(device.get("eep"))
     sender_eep = normalize_eep(device.get("sender_eep"))
-    name = _device_name(device).upper()
-    raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    raw_text = " ".join(str(raw.get(k) or "") for k in ("name", "device_type", "comment", "model")).upper()
+    name = device_identity_text(device)
+    raw_text = name
     return (
         eep in {"07-3F-7F"}
         or sender_eep in {"07-3F-7F"}
@@ -101,19 +103,7 @@ def _is_rgbw_device(device: dict[str, Any]) -> bool:
 
 
 def _is_frgbw14_device(device: dict[str, Any]) -> bool:
-    raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    text = " ".join(
-        str(value or "")
-        for value in (
-            device.get("name"),
-            device.get("device_type"),
-            device.get("model"),
-            raw.get("name"),
-            raw.get("device_type"),
-            raw.get("model"),
-            raw.get("comment"),
-        )
-    ).upper()
+    text = device_identity_text(device)
     return "FRGBW14" in text and "FRGBW71" not in text
 
 
@@ -216,18 +206,7 @@ def _device_eep(device: dict[str, Any]) -> str:
 
 def _device_text_upper(device: dict[str, Any]) -> str:
     raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    return " ".join(
-        str(value or "")
-        for value in (
-            device.get("name"),
-            device.get("device_type"),
-            device.get("model"),
-            raw.get("name"),
-            raw.get("device_type"),
-            raw.get("model"),
-            raw.get("comment"),
-        )
-    ).upper()
+    return device_identity_text(device)
 
 
 def _is_cover_teach_in_device(device: dict[str, Any]) -> bool:

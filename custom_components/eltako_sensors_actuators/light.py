@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .model_identity import device_identity_text, technical_device_type, is_model
+
 import logging
 import colorsys
 from typing import Any
@@ -94,25 +96,19 @@ def _device_name(device: dict[str, Any]) -> str:
 
 def _is_frgbw14_device(device: dict[str, Any]) -> bool:
     """Distinguish the Series-14 RGBW actuator from the RF FRGBW71L."""
-    raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    return any(
-        "FRGBW14" in str(value or "").upper()
-        for value in (
-            device.get("device_type"),
-            device.get("model"),
-            device.get("name"),
-            raw.get("device_type"),
-            raw.get("name"),
-        )
-    )
+    return is_model(device, "FRGBW14")
+
+
+def _is_frgbw71l_device(device: dict[str, Any]) -> bool:
+    """Use the stable EEDTOY device_type for the decentral RGBW actuator."""
+    return is_model(device, "FRGBW71L")
 
 
 def _is_rgbw_device(device: dict[str, Any]) -> bool:
     eep = normalize_eep(device.get("eep"))
     sender_eep = normalize_eep(device.get("sender_eep"))
-    name = _device_name(device).upper()
-    raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    raw_text = " ".join(str(raw.get(k) or "") for k in ("name", "device_type", "comment")).upper()
+    name = device_identity_text(device)
+    raw_text = name
     return (
         eep in {"07-3F-7F"}
         or sender_eep in {"07-3F-7F"}
@@ -306,6 +302,9 @@ class EltakoLight(EltakoYamlEntity, LightEntity):
         # Physical FRGBW14 channel feedback is spread over three consecutive
         # actuator IDs. Keep it separate from global HA brightness.
         self._frgbw_channel_percent: list[int | None] = [None, None, None]
+        # FRGBW71L responds with 07-3F-7F confirmations one color at a
+        # time. Never publish an incomplete RGB feedback burst as a new color.
+        self._frgbw71_confirmation_rgb: list[int | None] = [None, None, None]
         # FRGBW71L base color at 100% brightness. Kept separate from
         # brightness so brightness-only calls do not create new colors and
         # color changes always replace all four channels.
@@ -344,24 +343,31 @@ class EltakoLight(EltakoYamlEntity, LightEntity):
                 self._brightness = max(0, min(255, int(attrs.get("brightness"))))
         except (TypeError, ValueError):
             pass
+        # RGB ColorMode normally restores rgb_color, not rgbw_color. Older
+        # versions stored the visible/scaled RGBW tuple instead. Recover both
+        # without applying saved brightness twice after a restart.
         rgbw = attrs.get("rgbw_color")
-        if isinstance(rgbw, (list, tuple)) and len(rgbw) >= 4:
-            try:
-                self._rgbw_color = tuple(max(0, min(255, int(v))) for v in rgbw[:4])
-                if _is_rgbw_device(self.device_config):
-                    if _is_frgbw14_device(self.device_config):
-                        # Older state entries stored the visible/scaled channels
-                        # rather than the full-intensity color. Reconstruct the
-                        # base once, so the next color change does not dim again.
-                        saved_brightness = max(1, self._brightness or 255)
-                        self._frgbw_base_rgbw = tuple(
-                            _clamp_u8(channel * 255.0 / saved_brightness)
-                            for channel in self._rgbw_color
-                        )
-                    else:
-                        self._frgbw_base_rgbw = self._rgbw_color
-            except (TypeError, ValueError):
-                pass
+        rgb = attrs.get("rgb_color")
+        try:
+            if isinstance(rgbw, (list, tuple)) and len(rgbw) >= 4:
+                self._rgbw_color = tuple(_clamp_u8(v) for v in rgbw[:4])
+            elif isinstance(rgb, (list, tuple)) and len(rgb) >= 3:
+                color = tuple(_clamp_u8(v) for v in rgb[:3])
+                visible = _apply_brightness_to_rgbw(
+                    (*color, 0), self._brightness if self._brightness is not None else 255
+                )
+                self._rgbw_color = visible
+            if _is_rgbw_device(self.device_config):
+                if isinstance(rgb, (list, tuple)) and len(rgb) >= 3:
+                    self._frgbw_base_rgbw = (*tuple(_clamp_u8(v) for v in rgb[:3]), 0)
+                elif self._rgbw_color is not None:
+                    saved_brightness = max(1, self._brightness or 255)
+                    self._frgbw_base_rgbw = tuple(
+                        _clamp_u8(channel * 255.0 / saved_brightness)
+                        for channel in self._rgbw_color
+                    )
+        except (TypeError, ValueError):
+            pass
 
     @property
     def is_on(self):
@@ -380,7 +386,7 @@ class EltakoLight(EltakoYamlEntity, LightEntity):
         # HA's RGB color and its brightness are independent properties. The
         # hardware receives brightness-scaled RGBW, but reporting the scaled
         # values back as RGB causes HA to apply brightness again on color changes.
-        if _is_frgbw14_device(self.device_config) and self._frgbw_base_rgbw is not None:
+        if _is_rgbw_device(self.device_config) and self._frgbw_base_rgbw is not None:
             return tuple(self._frgbw_base_rgbw[:3])
         if self._rgbw_color is None:
             return None
@@ -397,14 +403,14 @@ class EltakoLight(EltakoYamlEntity, LightEntity):
         if feedback is None:
             return
         if (
-            _is_frgbw14_device(self.device_config)
+            _is_rgbw_device(self.device_config)
             and feedback.get("telegram_type") == "frgbw_dimmer_status"
         ):
             # FUNC38 statuses refer to *individual* physical R/G/B channels,
             # never the independent overall HA brightness slider.
             physical = str(feedback.get("physical_sender_id") or "").replace("-", "").upper()
             base = str(self.device_config.get("id") or "").replace("-", "").upper()
-            if len(physical) == len(base) == 8:
+            if _is_frgbw14_device(self.device_config) and len(physical) == len(base) == 8:
                 try:
                     channel_index = int(physical, 16) - int(base, 16)
                 except ValueError:
@@ -440,13 +446,44 @@ class EltakoLight(EltakoYamlEntity, LightEntity):
             # Ignore this misleading value unconditionally, including its
             # ON/OFF flag (red=0 does not imply RGBW is off). HA retains the
             # explicit brightness requested through the entity command path.
-            # FRGBW71L and other physical feedback are not affected.
+            # FRGBW71L also sends/receives 07-3F-7F per-component telegrams.
+            # Its FUNC38 dimmer percentage is not a global RGB brightness.
             _LOGGER.debug(
-                "FRGBW14 ignoring channel-derived FUNC38 status: "
+                "FRGBW ignoring channel-derived FUNC38 status: "
                 "percent=%s requested_brightness=%s",
                 feedback.get("dimmer_percent"),
                 self._brightness,
             )
+            return
+        if (
+            _is_frgbw71l_device(self.device_config)
+            and feedback.get("telegram_type") == "frgbw_confirmation"
+        ):
+            component = feedback.get("component")
+            index = {"red": 0, "green": 1, "blue": 2}.get(component)
+            if index is None:
+                # HA represents the white channel through RGB on this light.
+                return
+            self._frgbw71_confirmation_rgb[index] = _clamp_u8(
+                feedback.get("component_value"), 0
+            )
+            if not all(value is not None for value in self._frgbw71_confirmation_rgb):
+                # Red=0/green=0 must not turn a blue=255 light off before
+                # its final blue confirmation has arrived.
+                return
+            r, g, b = (int(value) for value in self._frgbw71_confirmation_rgb)
+            self._frgbw71_confirmation_rgb = [None, None, None]
+            maximum = max(r, g, b)
+            self._is_on = maximum > 0
+            self._brightness = maximum
+            if maximum:
+                self._frgbw_base_rgbw = (
+                    _clamp_u8(r * 255.0 / maximum),
+                    _clamp_u8(g * 255.0 / maximum),
+                    _clamp_u8(b * 255.0 / maximum), 0,
+                )
+            self._rgbw_color = (r, g, b, 0)
+            self.schedule_update_ha_state()
             return
         if "rgbw_color" in feedback:
             self._rgbw_color = tuple(feedback["rgbw_color"])
@@ -506,6 +543,11 @@ class EltakoLight(EltakoYamlEntity, LightEntity):
     async def _async_send_or_raise(self, command: str, **kwargs: Any) -> None:
         frgbw_target_base: tuple[int, int, int, int] | None = None
         frgbw_target_visible: tuple[int, int, int, int] | None = None
+
+        if _is_frgbw71l_device(self.device_config) and command in {"turn_on", "turn_off"}:
+            # A local command starts a new RGB transaction. Never combine a
+            # previous confirmation for red/green with the next blue frame.
+            self._frgbw71_confirmation_rgb = [None, None, None]
 
         if command == "turn_on" and _is_rgbw_device(self.device_config):
             self._effect = None

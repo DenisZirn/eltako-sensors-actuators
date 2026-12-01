@@ -26,6 +26,7 @@ from .const import (
     SERVICE_RELOAD_CONFIG,
 )
 from .gateway import EltakoGateway
+from .futh_profiles import normalize_futh_devices
 from .entity_base import device_key, legacy_device_key, gateway_device_name, gateway_model
 from .diagnostics import async_set_diagnostics_enabled, async_setup_diagnostics, diagnostic_event
 
@@ -52,7 +53,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     data = {**entry.data, **entry.options}
 
-    devices = data.get("devices") or []
+    devices = normalize_futh_devices(data.get("devices") or [])
     _LOGGER.info(
         "Setting up ELTAKO Sensors & Actuators entry=%s port=%s gateway_type=%s imported_devices=%s",
         entry.entry_id,

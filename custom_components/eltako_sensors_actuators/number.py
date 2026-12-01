@@ -6,6 +6,8 @@ telegram table: DB3=02, DB2=0..100%, DB1=T/10s, DB0=08/09/0A/0B.
 """
 from __future__ import annotations
 
+from .model_identity import device_identity_text, technical_device_type, is_model
+
 from datetime import datetime, timezone
 import logging
 from typing import Any
@@ -22,7 +24,7 @@ _LOGGER = logging.getLogger(__name__)
 def _is_fhk61ssr_pwm(device: dict[str, Any]) -> bool:
     if normalize_platform(device.get("platform")) != "number":
         return False
-    model = str(device.get("device_type") or device.get("model") or device.get("name") or "").upper()
+    model = device_identity_text(device)
     return (
         "FHK61SSR" in model
         and normalize_eep(device.get("eep")) == "A5-38-08"

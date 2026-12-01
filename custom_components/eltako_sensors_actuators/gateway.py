@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .model_identity import device_identity_text, technical_device_type, is_model
+
 import asyncio
 import logging
 import colorsys
@@ -9,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any
 from pathlib import Path
 
+from .fsm60b import is_fsm60b_mode3, normalize_fsm60b_mode3, is_fsm60b_rocker, fsm60b_rocker_mode, fsm60b_mode2_rps_state
 from .bus.decoder import decode_esp2_message
 from .ftr_profiles import normalize_ftr_4bs, is_ftr_temperature_device
 from .device_profiles import (
@@ -549,11 +552,12 @@ def _futh55ed_mode(device: Any) -> str:
 def _is_futh55ed_device(device: Any) -> bool:
     if not isinstance(device, dict):
         return False
+    technical = technical_device_type(device)
+    if technical:
+        return any(model in technical for model in ("FUTH55", "FUTH65D", "FTR55", "FTR65", "FTRF65"))
     if _futh55ed_mode(device):
         return True
-    raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    text = " ".join(str(value or "") for value in (device.get("name"), device.get("model"), device.get("eltako"), raw.get("name"), raw.get("model"), raw.get("eltako"))).upper()
-    return any(model in text for model in ("FUTH55ED", "FTR55", "FTR65", "FTRF65"))
+    return is_model(device, "FUTH55", "FUTH65D", "FTR55", "FTR65", "FTRF65")
 
 
 def _is_ffg7b_device(device: Any) -> bool:
@@ -567,7 +571,7 @@ def _is_ffg7b_device(device: Any) -> bool:
         return bool(explicit)
     text = " ".join(
         str(value or "")
-        for value in (device.get("name"), device.get("model"), device.get("eltako"), raw.get("name"), raw.get("model"), raw.get("eltako"))
+        for value in (device_identity_text(device),)
     ).upper()
     return "FFG7B" in text
 
@@ -680,9 +684,9 @@ def _is_fbht_device_config(device: dict[str, Any] | None) -> bool:
     if isinstance(explicit, str):
         explicit = explicit.strip().lower() in {"1", "true", "yes", "on", "ja"}
     if explicit is not None:
-        return bool(explicit)
-    name_text = " ".join(str(value or "") for value in (device.get("name"), raw.get("name"))).upper()
-    return "FBHT" in name_text
+        technical = technical_device_type(device)
+        return bool(explicit) and (not technical or "FBHT" in technical)
+    return is_model(device, "FBHT")
 
 
 class EltakoGateway:
@@ -1038,6 +1042,12 @@ class EltakoGateway:
             # where Last Seen updated but all FFG7B state entities stayed
             # unknown because the configured EEP and transmitted ORG differed.
             decoder_eep = eep
+            # Older EEDTOY YAML can still carry the historic 07-37-F7
+            # placeholder.  The physical FRGBW71L/FRGBW14 controller profile
+            # is 07-3F-7F; decode its component confirmations by the concrete
+            # model, without rewriting the YAML device or changing its IDs.
+            if device is not None and _is_rgbw_device_config(device) and msg.org == ORG_4BS:
+                decoder_eep = "07-3F-7F"
             if _is_ffg7b_device(device):
                 if msg.org == ORG_RPS:
                     decoder_eep = "F6-10-00"
@@ -1785,10 +1795,7 @@ class EltakoGateway:
             if body is not None and len(body) == 11:
                 payloads.append(bytes(body[2:6]).hex("-").upper())
                 effective_sender_ids.append(format_address(bytes(body[6:10])))
-        model_text = " ".join(
-            str(device.get(key) or "")
-            for key in ("type", "model", "name", "description")
-        ).upper()
+        model_text = device_identity_text(device)
         is_frgbw14 = _is_frgbw14_device_config(device)
         frgbw_frame_code = "6B" if is_frgbw14 else None
         is_fhk = (
@@ -1813,7 +1820,9 @@ class EltakoGateway:
             and heating_operating_mode_family(device) == "fhk61"
             else 0.25 if command == "f2l14_set_stage" and len(messages) > 1
             else (
-                0.02 if is_frgbw14 and len(messages) > 1
+                # Allow the decentral FRGBW71L to process each RGB component
+                # before the next one arrives, as for the stable FRGBW14 path.
+                0.02 if _is_rgbw_device_config(device) and len(messages) > 1
                 else (0.12 if command == "stop" and len(messages) > 1 else 0.0)
             )
         )
@@ -2051,17 +2060,7 @@ class UnsupportedEltakoCommand(UnsupportedCommandError):
 
 def _rgbw_model_text(device: dict[str, Any]) -> str:
     raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    return " ".join(
-        str(value or "")
-        for value in (
-            device.get("name"),
-            device.get("type"),
-            device.get("model"),
-            raw.get("name"),
-            raw.get("device_type"),
-            raw.get("comment"),
-        )
-    ).upper()
+    return device_identity_text(device)
 
 
 def _is_frgbw14_device_config(device: dict[str, Any]) -> bool:
@@ -2135,38 +2134,29 @@ def _normalize_device_specific_decoded(device: dict[str, Any], decoded: dict[str
     exposes compatibility aliases for every possible consumer. Once the YAML
     device is known, keep only the semantics that belong to that device.
     """
-    name = str(device.get("name") or device.get("device_family") or "").upper()
+    name = device_identity_text(device)
     eep = str(device.get("eep") or "").upper()
 
-    if "FSM60B" in name and eep == "A5-30-03":
-        # Confirmed FSM60B BA3 field telegrams use DB1 for the moisture state:
-        #   00-8B/8C-00-0E -> wet
-        #   00-8B/8C-FF-0E -> dry
-        # Keep this correction device-specific so FRWB/FHMB A5-30-03 decoding
-        # remains untouched.
-        wet = bool(decoded.get("moisture", decoded.get("water_alarm", decoded.get("alarm", False))))
-        data_hex = str(decoded.get("data_hex") or decoded.get("value") or "").replace(":", "-")
-        try:
-            payload = bytes.fromhex(data_hex.replace("-", " "))
-        except ValueError:
-            payload = b""
-        if len(payload) == 4 and payload[3] == 0x0E and payload[2] in (0x00, 0xFF):
-            wet = payload[2] == 0x00
-            decoded.pop("ignored", None)
-
-        decoded.update({
-            "moisture": wet,
-            "wet": wet,
-            "water_alarm": wet,
-            "state": "nass" if wet else "trocken",
-            "telegram_type": "fsm60b_mode_3_moisture",
-        })
-        for key in (
-            "smoke_alarm", "temperature", "temperature_raw", "alarm",
-            "pressed", "open", "closed",
-        ):
-            decoded.pop(key, None)
+    if is_fsm60b_mode3(device):
+        normalize_fsm60b_mode3(decoded)
         return
+    if is_fsm60b_rocker(device) and decoded.get("org") in ("0x05", 0x05):
+        # The generic F6-02-01 RPS decoder also provides operating-mode
+        # aliases for genuine FHK controllers. They are meaningless for the
+        # FSM60B rocker and must not appear in its diagnosis.
+        for key in ("heating_mode", "heating_mode_label", "temperature_reduction", "frost_protection"):
+            decoded.pop(key, None)
+        mode = fsm60b_rocker_mode(device)
+        if mode in (1, 2):
+            decoded["fsm60b_operating_mode"] = mode
+        action = decoded.get("button_action", decoded.get("value"))
+        if mode != 1:
+            switch_state = fsm60b_mode2_rps_state(action)
+            if switch_state is not None:
+                decoded["fsm60b_command"] = "Ein" if switch_state else "Aus"
+                decoded["fsm60b_operating_mode"] = 2
+        return
+
 
     if ("FRWB" in name or "FHMB" in name) and eep == "A5-30-03":
         alarm = bool(decoded.get("smoke_alarm", decoded.get("alarm", False)))
@@ -2191,18 +2181,9 @@ def _normalize_device_specific_decoded(device: dict[str, Any], decoded: dict[str
 
 
 def _device_name_upper(device: dict[str, Any]) -> str:
-    raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    return " ".join(
-        str(value or "")
-        for value in (
-            device.get("name"),
-            device.get("device_type"),
-            raw.get("name"),
-            raw.get("device_type"),
-            raw.get("model"),
-            raw.get("comment"),
-        )
-    ).upper()
+    # Historical function name retained for callers. No user-supplied name
+    # can override an authoritative EEDTOY device_type.
+    return device_identity_text(device)
 
 
 
@@ -2301,18 +2282,7 @@ def _is_f2l14_device(device: dict[str, Any]) -> bool:
     family = str(device.get("device_family") or raw.get("device_family") or "").strip().upper()
     if family == "F2L14":
         return True
-    text = " ".join(
-        str(value or "")
-        for value in (
-            device.get("name"),
-            device.get("device_type"),
-            device.get("model"),
-            raw.get("name"),
-            raw.get("device_type"),
-            raw.get("model"),
-        )
-    ).upper()
-    return "F2L14" in text
+    return is_model(device, "F2L14")
 
 
 def _is_fms14_device(device: dict[str, Any]) -> bool:
@@ -2326,20 +2296,7 @@ def _is_fms14_device(device: dict[str, Any]) -> bool:
     if not isinstance(device, dict):
         return False
     raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    text = " ".join(
-        str(value or "")
-        for value in (
-            device.get("name"),
-            device.get("device_type"),
-            device.get("model"),
-            device.get("eltako"),
-            raw.get("name"),
-            raw.get("device_type"),
-            raw.get("model"),
-            raw.get("eltako"),
-        )
-    ).upper()
-    return "FMS14" in text
+    return is_model(device, "FMS14")
 
 def _get_sender_id(device: dict[str, Any]) -> str:
     sender_id = str(device.get("sender_id") or "").strip()
@@ -2579,6 +2536,29 @@ def _build_teach_in_message(device: dict[str, Any], gateway_type: str | None = N
         raise UnsupportedEltakoCommand(
             "FKS-SV wird bidirektional eingelernt: Integration aktiv lassen und den Taster am Ventil kurz druecken"
         )
+
+    # FUTH55D/FUTH55ED/FUTH65D receives a controller teach-in (GFVS path).
+    # 40-30-0D-87 is the *outgoing* FUTH sensor teach-in for FHK actors,
+    # not the learn telegram accepted by the FUTH under Learn > Controller.
+    raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
+    technical_model = device_identity_text(device)
+    name_model = ""
+    is_futh_controller = any(
+        model in (technical_model or name_model)
+        for model in ("FUTH55", "FUTH65D")
+    )
+    if platform == "climate" and is_futh_controller and (
+        sender_eep == "A5-10-06" or device_eep == "A5-10-06"
+    ):
+        _LOGGER.info(
+            "ELTAKO FUTH controller teach-in: payload=40-30-0D-85 status=80 device=%s",
+            device.get("name"),
+        )
+        return [
+            build_regular_4bs(
+                address, bytes.fromhex("40300D85"), status=0x80, outgoing=True
+            )
+        ]
 
     # FHK61-230V: MiniSafe2/DolphinView reference (2026-11-25) uses
     # 40-30-0D-85. Keep the existing 40-30-0D-87 for other A5-10-06 models.

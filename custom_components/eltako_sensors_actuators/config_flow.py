@@ -552,15 +552,29 @@ class EltakoSensorsActuatorsOptionsFlow(config_entries.OptionsFlow):
                 options=repaired_options,
             )
 
-        # Home Assistant's menu_options API expects a list of step IDs.
-        # User-visible labels come from translations/{language}.json.
-        # Passing {step_id: label} leads to empty rows in newer HA frontends.
+        # Keep the same native clickable Home Assistant menu UI as the YAML
+        # import sub-menu. A new step ID avoids stale frontend translations
+        # cached for the former radio-button form at options.step.init.
         return self.async_show_menu(
-            step_id="init",
-            menu_options=[
-                "connection", "yaml", "room_temperature_assignment", "diagnostics"
-            ],
+            step_id="main_menu",
+            # Native HA menu, with explicit localized labels so the four
+            # entries never render blank when step translations are stale.
+            menu_options={
+                "connection": "Gateway / seriellen Anschluss ändern",
+                "yaml": "EEDTOY YAML importieren oder ersetzen",
+                "room_temperature_assignment": "Raumtemperatursensor zuweisen",
+                "diagnostics": "Funk / Bus Diagnose",
+            },
         )
+
+    async def async_step_main_menu(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Handle the native main menu step explicitly.
+
+        Home Assistant can resume or reload an options flow using the step ID
+        supplied to async_show_menu. Without this method it rejects the flow
+        with "doesn't support step main_menu".
+        """
+        return await self.async_step_init(user_input)
 
     def _current_data(self) -> dict[str, Any]:
         options = dict(self.config_entry.options)

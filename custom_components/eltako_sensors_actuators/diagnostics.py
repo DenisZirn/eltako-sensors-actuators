@@ -98,7 +98,7 @@ def _diagnostic_decoded(decoded: dict[str, Any]) -> dict[str, Any]:
         "movement", "movement_detection_mode",
         "moisture", "wet", "water_alarm", "smoke_alarm", "alarm",
         "temperature", "target_temperature", "humidity", "brightness",
-        "voltage", "battery_voltage", "battery_percentage", "battery_low",
+        "voltage", "battery_voltage", "battery_raw", "battery_status", "battery_percentage", "battery_low",
         "rain", "wind_speed", "dawn", "sun_west", "sun_south", "sun_east",
         "energy_total", "current_power", "tariff", "measurement_channel",
         "valve_position", "service_on", "window_open", "actuator_obstructed",
