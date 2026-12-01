@@ -25,6 +25,7 @@ def load(name: str, path: Path):
 
 load(f"{PKG}.bus.exceptions", ROOT / "bus" / "exceptions.py")
 ids = load(f"{PKG}.bus.ids", ROOT / "bus" / "ids.py")
+identity = load(f"{PKG}.model_identity", ROOT / "model_identity.py")
 p = ROOT / "gateway.py"
 tree = ast.parse(p.read_text(encoding="utf-8"))
 functions = {"_is_f2l14_device", "_fam_usb_effective_sender_id", "_series14_pct_offset_from_device",
@@ -32,7 +33,8 @@ functions = {"_is_f2l14_device", "_fam_usb_effective_sender_id", "_series14_pct_
 parts = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in functions]
 assert len(parts) == len(functions)
 ns = {"parse_address": ids.parse_address, "format_address": ids.format_address,
-      "GATEWAY_TYPE_FAM_USB": "fam-usb", "_is_frgbw14_device_config": lambda device: False}
+      "GATEWAY_TYPE_FAM_USB": "fam-usb", "_is_frgbw14_device_config": lambda device: False,
+      "is_model": identity.is_model}
 exec(compile(ast.fix_missing_locations(ast.Module(body=parts, type_ignores=[])), str(p), "exec"), ns)
 
 class F2L14SenderTests(unittest.TestCase):

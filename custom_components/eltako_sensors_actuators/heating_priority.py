@@ -5,6 +5,8 @@ restored selection is evidence that a physical actuator applied the setting.
 """
 from __future__ import annotations
 
+from .model_identity import device_identity_text, technical_device_type, is_model
+
 from typing import Any
 
 from .room_temperature import (
@@ -23,7 +25,7 @@ PRIORITY_BYTES = {"central": 0x08, "auto": 0x0E, "limit": 0x0A}
 CONF_HEATING_PRIORITY_OVERRIDES = "heating_priority_overrides"
 SIGNAL_HEATING_PRIORITY_TX = "eltako_sensors_actuators_heating_priority_tx"
 
-_HEATING_MODELS = ("FHK14", "F4HK14", "FAE14LPR", "FAE14SSR", "FHK61-230V")
+_HEATING_MODELS = ("FHK14", "F4HK14", "FAE14LPR", "FAE14SSR", "FHK61-230V", "FUTH55", "FUTH65D")
 
 
 def _device_option(device: dict[str, Any], key: str, default: Any = None) -> Any:
@@ -37,17 +39,22 @@ def supports_heating_priority(device: dict[str, Any]) -> bool:
         return False
     if str(device.get("eep") or "").upper() != "A5-10-06":
         return False
-    model = str(_device_option(device, "device_type", "") or "").upper()
-    if not model:
-        model = str(device.get("name") or "").upper()
+    model = device_identity_text(device)
     return any(model.startswith(prefix) for prefix in _HEATING_MODELS)
+
+
+def is_futh_priority_device(device: dict[str, Any]) -> bool:
+    if not supports_heating_priority(device):
+        return False
+    model = device_identity_text(device)
+    return "FUTH55" in model or "FUTH65D" in model
 
 
 def is_fhk61_priority_device(device: dict[str, Any]) -> bool:
     """MiniSafe2 C/A/M/L applies to the FHK61-230V radio controller as well."""
     if not supports_heating_priority(device):
         return False
-    model = str(_device_option(device, "device_type") or device.get("name") or "").upper().replace(" ", "")
+    model = device_identity_text(device).replace(" ", "")
     return model.startswith("FHK61-230V")
 
 
@@ -74,6 +81,8 @@ def default_priority_mode(device: dict[str, Any], options: dict[str, Any]) -> st
     Use the configured source, never a temporary sensor-failure fallback.
     """
     source, _sensor, _origin = resolve_room_temperature_config(device, options)
+    if is_futh_priority_device(device):
+        return "auto"
     if (
         supports_heating_priority(device)
         and not is_fhk61_priority_device(device)
@@ -87,7 +96,7 @@ def default_priority_mode(device: dict[str, Any], options: dict[str, Any]) -> st
 def priority_mode(device: dict[str, Any], options: dict[str, Any]) -> str:
     # FHK61-230V priority is an independently learned MiniSafe-compatible
     # radio command; do not force it into the Series-14 FG1/FG3 logic.
-    if not is_fhk61_priority_device(device) and heating_control_mode(device, options) == "ha_external":
+    if not is_fhk61_priority_device(device) and not is_futh_priority_device(device) and heating_control_mode(device, options) == "ha_external":
         # F64 does not expose the F65 priority selector. Keep this legacy
         # option lookup separate from its dedicated room-sensor encoding.
         if _device_option(device, "heating_control_mode") == "ha_external":

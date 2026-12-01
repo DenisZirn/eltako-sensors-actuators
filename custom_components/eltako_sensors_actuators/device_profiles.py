@@ -5,6 +5,8 @@ other products whose telegrams have different meanings.
 """
 from __future__ import annotations
 
+from .model_identity import device_identity_text, technical_device_type, is_model
+
 import re
 from typing import Any
 
@@ -12,14 +14,7 @@ from typing import Any
 def _device_text(device: dict[str, Any]) -> str:
     if not isinstance(device, dict):
         return ""
-    raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    fields = ("device_type", "profile_key", "model", "device_family", "eltako", "name")
-    return " ".join(
-        str(value or "").upper()
-        for source in (device, raw)
-        for key in fields
-        if (value := source.get(key)) not in (None, "")
-    )
+    return device_identity_text(device)
 
 
 def is_eltako_illuminance_device(device: dict[str, Any]) -> bool:
@@ -80,7 +75,10 @@ def is_legacy_frw_device(device: dict[str, Any]) -> bool:
         return True
     # A deliberate smoke device_class is an unambiguous opt-in for old YAML
     # that has no technical model identity (e.g., name "In Garage").
-    return str(device.get("device_class") or raw.get("device_class") or "").strip().lower() == "smoke"
+    return (
+        not technical_device_type(device)
+        and str(device.get("device_class") or raw.get("device_class") or "").strip().lower() == "smoke"
+    )
 
 
 def decode_eltako_a5_06_01(data: bytes) -> dict[str, Any]:

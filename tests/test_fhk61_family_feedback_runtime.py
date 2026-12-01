@@ -13,6 +13,10 @@ from pathlib import Path
 from types import SimpleNamespace
 import unittest
 
+from test_fks_sv_room_temperature import INTEGRATION, PKG, _load
+
+identity = _load(f"{PKG}.model_identity", INTEGRATION / "model_identity.py")
+
 ROOT = Path(__file__).resolve().parents[1] / "custom_components" / "eltako_sensors_actuators"
 
 
@@ -50,6 +54,7 @@ class Fhk61ModelRoutingTests(unittest.TestCase):
             globals={
                 "normalize_platform": lambda p: str(p or "").lower(),
                 "normalize_eep": lambda e: str(e or "").upper(),
+                "device_identity_text": identity.device_identity_text,
             },
         )
         self.assertTrue(entity_profile(correct))

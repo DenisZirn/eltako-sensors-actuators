@@ -11,6 +11,8 @@ from types import SimpleNamespace
 from typing import Any
 import unittest
 
+from test_fks_sv_room_temperature import PKG, _load
+
 
 ROOT = Path(__file__).resolve().parents[1] / "custom_components" / "eltako_sensors_actuators"
 
@@ -33,20 +35,28 @@ def _load_function(module_name: str, function_name: str, globals_: dict):
     return namespace[function_name]
 
 
-_is_frgbw14 = _load_function("light.py", "_is_frgbw14_device", {"Any": Any})
+identity = _load(f"{PKG}.model_identity", ROOT / "model_identity.py")
+_is_frgbw14 = _load_function("light.py", "_is_frgbw14_device", {"Any": Any, "is_model": identity.is_model})
+_is_frgbw71l = _load_function("light.py", "_is_frgbw71l_device", {"Any": Any, "is_model": identity.is_model})
+_is_rgbw = _load_function("light.py", "_is_rgbw_device", {
+    "Any": Any,
+    "normalize_eep": lambda value: str(value or "").strip().upper(),
+    "device_identity_text": identity.device_identity_text,
+})
 _feedback_handler = _load_method(
     "light.py",
     "EltakoLight",
     "_handle_telegram",
     {
         "decode_actuator_feedback": lambda _device, decoded, _sender: decoded,
-        "_is_rgbw_device": lambda d: d.get("eep") == "07-3F-7F",
+        "_is_rgbw_device": _is_rgbw,
+        "_is_frgbw71l_device": _is_frgbw71l,
         "_is_frgbw14_device": _is_frgbw14,
         "_LOGGER": SimpleNamespace(debug=lambda *_args, **_kwargs: None),
     },
 )
 _decode_4bs = _load_function("bus/decoder.py", "_decode_4bs", {"Any": Any})
-_rgb_color = _load_method("light.py", "EltakoLight", "rgb_color", {"_is_frgbw14_device": _is_frgbw14})
+_rgb_color = _load_method("light.py", "EltakoLight", "rgb_color", {"_is_frgbw14_device": _is_frgbw14, "_is_rgbw_device": _is_rgbw})
 
 
 class DummyLight:
@@ -185,13 +195,14 @@ class FRGBW14BrightnessTests(unittest.TestCase):
         )
         self.assertEqual(light._brightness, 128)
 
-    def test_frgbw71l_dimmer_status_behavior_is_unchanged(self):
+    def test_frgbw71l_func38_channel_status_does_not_change_global_brightness(self):
         light = DummyLight("FRGBW71L", 255)
         decoded = _decode_4bs(bytes.fromhex("02 31 00 09"), "07-3F-7F")
         light._handle_telegram(
             SimpleNamespace(decoded=decoded, sender_id="FF-BF-5C-A3")
         )
-        self.assertEqual(light._brightness, 125)
+        # FUNC38 conveys the physical RGB channel level, not the global slider.
+        self.assertEqual(light._brightness, 255)
 
     def test_frgbw14_color_is_not_scaled_twice_in_ha(self):
         light = DummyLight("FRGBW14", 128)
@@ -210,10 +221,12 @@ class FRGBW14BrightnessTests(unittest.TestCase):
         self.assertEqual(light.rgb_color, (255, 0, 0))
         self.assertEqual(light._brightness, 128)
 
-    def test_frgbw71l_still_reports_visible_color(self):
+    def test_frgbw71l_reports_unscaled_base_color(self):
         light = DummyLight("FRGBW71L", 128)
         light._rgbw_color = (128, 0, 0, 0)
-        self.assertEqual(light.rgb_color, (128, 0, 0))
+        # Avoid double-scaling brightness when Home Assistant renders RGB.
+        self.assertEqual(light.rgb_color, (255, 0, 0))
+        self.assertEqual(light._brightness, 128)
 
     def test_component_feedback_does_not_dim_global_brightness(self):
         light = DummyLight("FRGBW14", 240)

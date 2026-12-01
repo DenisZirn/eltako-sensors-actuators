@@ -1,6 +1,8 @@
 """Independent priority control for learned-sensor A5-10-06 heaters."""
 from __future__ import annotations
 
+from .model_identity import device_identity_text, technical_device_type, is_model
+
 from datetime import datetime, timezone
 import logging
 from typing import Any
@@ -10,11 +12,12 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers import entity_registry as er
 
+from .futh_profiles import is_futh, normalize_futh_devices
 from .const import CONF_DEVICES, DOMAIN, SIGNAL_ROOM_TEMPERATURE_UPDATED
 from .entity_base import EltakoYamlEntity, device_key
 from .heating_priority import (
     PRIORITY_BYTES, PRIORITY_OPTIONS, SIGNAL_HEATING_PRIORITY_TX,
-    heating_control_mode, is_fhk61_priority_device, priority_mode, set_priority_mode, supports_heating_priority,
+    heating_control_mode, is_fhk61_priority_device, is_futh_priority_device, priority_mode, set_priority_mode, supports_heating_priority,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -28,6 +31,7 @@ def _should_create_priority_select(device: dict[str, Any], options: dict[str, An
     """
     return supports_heating_priority(device) and (
         is_fhk61_priority_device(device)
+        or is_futh_priority_device(device)
         or heating_control_mode(device, options) == "learned_sensor"
     )
 
@@ -41,7 +45,7 @@ def _priority_unique_id(entry_id: str, device: dict[str, Any]) -> str:
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
     config = {**entry.data, **entry.options}
     gateway = hass.data[DOMAIN][entry.entry_id]
-    devices = config.get(CONF_DEVICES) or []
+    devices = normalize_futh_devices(config.get(CONF_DEVICES) or [])
     options = dict(entry.options)
 
     active_devices = []
@@ -102,6 +106,7 @@ class EltakoHeatingPrioritySelect(EltakoYamlEntity, SelectEntity):
             getattr(self.gateway, "hass", None)
             and (
                 is_fhk61_priority_device(self.device_config)
+                or is_futh_priority_device(self.device_config)
                 or heating_control_mode(self.device_config, self._entry_options()) == "learned_sensor"
             )
         )
@@ -153,7 +158,7 @@ class EltakoHeatingPrioritySelect(EltakoYamlEntity, SelectEntity):
             # Reuse the existing FHK61 A5-10-06 setpoint encoder; Series-14
             # continues to use its independently verified manual release.
             raw = self.device_config.get("raw") if isinstance(self.device_config.get("raw"), dict) else {}
-            model = str(self.device_config.get("device_type") or raw.get("device_type") or self.device_config.get("name") or "").upper().replace(" ", "")
+            model = device_identity_text(self.device_config).replace(" ", "")
             is_fhk61 = model.startswith("FHK61-230V")
             self._last_telegram = "00-00-00-08" if is_fhk61 else "00-00-00-0E"
             if is_fhk61:

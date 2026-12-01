@@ -4,7 +4,9 @@
   "after_dependencies": [
     "http"
   ],
-  "categories": ["hubs_protocols.building_automation"],
+  "categories": [
+    "hubs_protocols.building_automation"
+  ],
   "codeowners": [
     "@DenisZirn"
   ],
@@ -16,5 +18,5 @@
   "requirements": [
     "serialx>=1.15.1"
   ],
-  "version": "0.1.169"
+  "version": "0.1.170"
 }

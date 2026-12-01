@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .model_identity import device_identity_text, technical_device_type, is_model
+
 from dataclasses import dataclass
 from typing import Any
 import re
@@ -155,7 +157,7 @@ def _gateway_label(gateway: dict[str, Any], index: int, device_count: int) -> st
     gateway_id = _clean_string(gateway.get("id")) or str(index + 1)
     device_type = _clean_string(gateway.get("device_type")) or "unknown"
     base_id = _clean_string(gateway.get("base_id")) or "keine Base-ID"
-    suffix = "Geraet" if device_count == 1 else "Geraete"
+    suffix = "Gerät" if device_count == 1 else "Geräte"
     return f"Gateway {gateway_id}: {device_type} / {base_id} - {device_count} {suffix}"
 
 
@@ -206,11 +208,12 @@ def _is_futh55ed_config(device: dict[str, Any]) -> bool:
     mode = _device_option(device, "room_controller_mode", None)
     if mode in (None, ""):
         mode = _device_option(device, "futh55ed_mode", "")
+    technical = technical_device_type(device)
+    if technical:
+        return any(model in technical for model in ("FUTH55", "FUTH65D", "FTR55", "FTR65", "FTRF65"))
     if str(mode or "").strip():
         return True
-    raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    text = " ".join(str(value or "") for value in (device.get("name"), device.get("model"), device.get("eltako"), raw.get("name"), raw.get("model"), raw.get("eltako"))).upper()
-    return any(model in text for model in ("FUTH55ED", "FTR55", "FTR65", "FTRF65"))
+    return is_model(device, "FUTH55", "FUTH65D", "FTR55", "FTR65", "FTRF65")
 
 
 def _is_fks_sv_config(device: dict[str, Any]) -> bool:
@@ -326,11 +329,11 @@ def _validate_fks_sv_devices(devices: list[dict[str, Any]], gateway: dict[str, A
 
 
 def _is_frgbw_device(device: dict[str, Any]) -> bool:
-    name = str(device.get("name") or "").upper()
+    name = device_identity_text(device)
     eep = _normalize_eep(device.get("eep"))
     sender_eep = _normalize_eep(device.get("sender_eep"))
     raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    raw_text = " ".join(str(raw.get(k) or "") for k in ("name", "device_type", "comment", "model")).upper()
+    raw_text = device_identity_text(device)
     return (
         eep in {"07-3F-7F"}
         or sender_eep in {"07-3F-7F"}
@@ -609,6 +612,7 @@ def _extract_devices(gateway: dict[str, Any]) -> list[dict[str, Any]]:
                 "raw": _json_safe(item),
             }
             if device["id"] and device["eep"]:
+                _normalize_fsm60b_operating_mode(device)
                 if _is_frgbw_device(device):
                     device = _ensure_frgbw_sender(device)
                 result.append(device)
@@ -617,6 +621,35 @@ def _extract_devices(gateway: dict[str, Any]) -> list[dict[str, Any]]:
     collapsed = _collapse_logical_devices(deduplicated)
     _validate_fks_sv_devices(collapsed, gateway)
     return collapsed
+
+
+def _normalize_fsm60b_operating_mode(device: dict[str, Any]) -> None:
+    """Validate the jumper mode emitted by EEDTOY without consulting name.
+
+    A physical FSM60B has BA1/BA2 on F6-02-01, BA3 on A5-30-03 and BA4
+    on A5-30-01.  Refuse contradictory YAML rather than exposing the wrong
+    state or silently treating an invalid operating_mode as a generic rocker.
+    Old YAML without a mode remains supported for backward compatibility.
+    """
+    if str(device.get("device_type") or "").strip().upper() != "FSM60B":
+        return
+    raw_mode = device.get("operating_mode")
+    if raw_mode in (None, ""):
+        return
+    mode_text = str(raw_mode).strip()
+    if mode_text not in ("1", "2", "3", "4") or isinstance(raw_mode, bool):
+        raise EltakoYamlError(
+            f"FSM60B {device.get('id')}: operating_mode muss 1, 2, 3 oder 4 sein."
+        )
+    mode = int(mode_text)
+    expected_eep = {1: "F6-02-01", 2: "F6-02-01", 3: "A5-30-03", 4: "A5-30-01"}[mode]
+    if str(device.get("eep") or "").upper() != expected_eep:
+        raise EltakoYamlError(
+            f"FSM60B {device.get('id')}: Betriebsart {mode} erwartet EEP "
+            f"{expected_eep}, erhalten: {device.get('eep')}. "
+            "Jumper, Betriebsart und EEP in EEDTOY abgleichen."
+        )
+    device["operating_mode"] = mode
 
 
 def _clean_int_list(value: Any) -> list[int]:

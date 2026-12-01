@@ -1,24 +1,24 @@
-name: Release v0.1.169
+name: Release v0.1.170
 
 on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: [main, release/v0.1.170]
     paths:
-      - ".github/workflows/release-v0.1.169.yml"
+      - ".github/workflows/release-v0.1.170.yml"
       - "custom_components/eltako_sensors_actuators/**"
       - "hacs.json"
       - ".gitignore"
       - "tests/**"
-      - "RELEASE_NOTES_v0.1.169.md"
+      - "RELEASE_NOTES_v0.1.170.md"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-v0.1.169-${{ github.ref }}
+  group: release-v0.1.170-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -39,7 +39,7 @@ jobs:
           from pathlib import Path
           root = Path('custom_components/eltako_sensors_actuators')
           manifest = json.loads((root / 'manifest.json').read_text(encoding='utf-8'))
-          assert manifest['version'] == '0.1.169', manifest['version']
+          assert manifest['version'] == '0.1.170', manifest['version']
           assert manifest['requirements'] == ['serialx>=1.15.1']
           hacs = json.loads(Path('hacs.json').read_text(encoding='utf-8'))
           assert hacs['zip_release'] is True
@@ -73,10 +73,10 @@ jobs:
       - uses: home-assistant/actions/hassfest@master
 
   publish:
-    name: Publish GitHub release v0.1.169
+    name: Publish GitHub release v0.1.170
     runs-on: ubuntu-latest
     needs: [regression, hacs, hassfest]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release-v0.1.169]')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release-v0.1.170]')
     permissions:
       contents: write
     env:
@@ -91,7 +91,7 @@ jobs:
           from urllib.error import HTTPError
           from urllib.request import Request, urlopen
           repository = os.environ['GITHUB_REPOSITORY']
-          for resource in ('releases/tags/v0.1.169', 'git/ref/tags/v0.1.169'):
+          for resource in ('releases/tags/v0.1.170', 'git/ref/tags/v0.1.170'):
               request = Request(
                   f'https://api.github.com/repos/{repository}/{resource}',
                   headers={
@@ -120,7 +120,7 @@ jobs:
           import zipfile
           root = Path('custom_components/eltako_sensors_actuators')
           marketplace = Path('ELTAKO_Sensors_Actuators.zip')
-          manual = Path('eltako_sensors_actuators_v0.1.169.zip')
+          manual = Path('eltako_sensors_actuators_v0.1.170.zip')
           tracked = subprocess.check_output(['git', 'ls-files', '-z', '--', str(root)]).decode().split('\0')
           files = sorted(Path(name) for name in tracked if name)
           assert files, 'No integration files found'
@@ -146,26 +146,26 @@ jobs:
               for name in names:
                   assert market_zip.read(name) == manual_zip.read(prefix + name), name
               manifest = json.loads(market_zip.read('manifest.json'))
-              assert manifest['version'] == '0.1.169', manifest['version']
+              assert manifest['version'] == '0.1.170', manifest['version']
           for output in (marketplace, manual):
               print(output.name, output.stat().st_size, 'bytes', hashlib.sha256(output.read_bytes()).hexdigest())
           PY
       - name: Publish the new tagged release and both installation assets
         run: |
-          gh release create v0.1.169 \
+          gh release create v0.1.170 \
             ELTAKO_Sensors_Actuators.zip \
-            eltako_sensors_actuators_v0.1.169.zip \
+            eltako_sensors_actuators_v0.1.170.zip \
             --target "$GITHUB_SHA" \
-            --title "ELTAKO Sensors & Actuators v0.1.169" \
-            --notes-file RELEASE_NOTES_v0.1.169.md \
+            --title "ELTAKO Sensors & Actuators v0.1.170" \
+            --notes-file RELEASE_NOTES_v0.1.170.md \
             --latest
-          gh release view v0.1.169 --json tagName,isDraft,isPrerelease,assets --jq '{tag: .tagName, draft: .isDraft, prerelease: .isPrerelease, assets: [.assets[].name]}'
+          gh release view v0.1.170 --json tagName,isDraft,isPrerelease,assets --jq '{tag: .tagName, draft: .isDraft, prerelease: .isPrerelease, assets: [.assets[].name]}'
 
   update_notes:
-    name: Update release notes v0.1.169
+    name: Update release notes v0.1.170
     runs-on: ubuntu-latest
     needs: [regression, hacs, hassfest]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release-notes-v0.1.169]')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release-notes-v0.1.170]')
     permissions:
       contents: write
     env:
@@ -175,5 +175,5 @@ jobs:
       - uses: actions/checkout@v5
       - name: Update the existing release description
         run: |
-          gh release edit v0.1.169 --notes-file RELEASE_NOTES_v0.1.169.md
-          gh release view v0.1.169 --json tagName,isDraft,isPrerelease --jq '{tag: .tagName, draft: .isDraft, prerelease: .isPrerelease}'
+          gh release edit v0.1.170 --notes-file RELEASE_NOTES_v0.1.170.md
+          gh release view v0.1.170 --json tagName,isDraft,isPrerelease --jq '{tag: .tagName, draft: .isDraft, prerelease: .isPrerelease}'

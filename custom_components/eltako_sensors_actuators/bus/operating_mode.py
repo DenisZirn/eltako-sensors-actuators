@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..model_identity import device_identity_text
+
 
 def _option(device: dict[str, Any], key: str) -> Any:
     raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
@@ -21,7 +23,7 @@ def heating_operating_mode_family(device: dict[str, Any]) -> str | None:
         return None
     if str(device.get("eep") or "").upper() != "A5-10-06":
         return None
-    model = str(_option(device, "device_type") or device.get("name") or "").upper().replace(" ", "")
+    model = device_identity_text(device).replace(" ", "")
     if model.startswith(("FHK14", "F4HK14", "FAE14LPR", "FAE14SSR")):
         return "series14"
     if model.startswith(("FHK61-230V", "FHK61U-230V", "FHK61SSR-230V")):

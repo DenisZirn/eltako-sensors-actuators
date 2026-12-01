@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from .model_identity import device_identity_text
+
+import math
+
 import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
@@ -37,13 +41,14 @@ except Exception:  # pragma: no cover - older HA compatibility
 
 from .bus.eep_a5_10_06 import encode_a5_10_06_room_control_data, is_fhk61_230v_temperature_profile
 from .heating_priority import (
-    SIGNAL_HEATING_PRIORITY_TX, supports_heating_priority, is_fhk61_priority_device, heating_control_mode,
+    SIGNAL_HEATING_PRIORITY_TX, supports_heating_priority, is_fhk61_priority_device, is_futh_priority_device, heating_control_mode,
     default_priority_mode, priority_mode, set_priority_mode,
 )
 from .bus.eep_a5_20_01 import (
     encode_a5_20_01_temperature_setpoint_data,
     encode_a5_20_01_valve_position_data,
 )
+from .futh_profiles import is_futh, normalize_futh_devices
 from .const import (
     CONF_DEVICES,
     DOMAIN,
@@ -95,6 +100,16 @@ def _device_option(device: dict[str, Any], key: str, default: Any = None) -> Any
     return raw.get(key, default)
 
 
+def _futh_setpoint_half_degree(value: float) -> float:
+    """Normalize a FUTH setpoint to the device's 0.5 Celsius adjustment grid.
+
+    The A5-10-06 8-bit encoding maps a displayed 23.0 C to about 22.9 C.
+    FUTH room temperatures use this same display grid. Other A5-10-06
+    devices retain their original resolution.
+    """
+    return math.floor(float(value) * 2.0 + 0.5) / 2.0
+
+
 def _now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
@@ -102,7 +117,7 @@ def _now_iso() -> str:
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
     data = {**entry.data, **entry.options}
     gateway = hass.data[DOMAIN][entry.entry_id]
-    devices = data.get(CONF_DEVICES) or []
+    devices = normalize_futh_devices(data.get(CONF_DEVICES) or [])
     entities = [
         EltakoClimate(gateway, device)
         for device in devices
@@ -217,19 +232,29 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
 
         self._fhk_heater_mode = "normal"
         raw_device = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-        model_text = " ".join(
-            str(value or "")
-            for value in (
-                device.get("type"),
-                device.get("model"),
-                device.get("name"),
-                device.get("description"),
-                device.get("device_type"),
-                device.get("eltako"),
-                raw_device.get("device_type"),
-                raw_device.get("eltako"),
-            )
-        ).upper()
+        model_text = device_identity_text(device)
+        # FUTH55D/FUTH55ED/FUTH65D use their own A5-10-06 room-controller
+        # sensor telegrams.  Their actual measured values must never be
+        # replaced by reflected HA controller transmissions (DB1=00 => 40 C).
+        self._is_futh55_controller = (
+            self._eep == "A5-10-06"
+            and any(model in model_text for model in ("FUTH55", "FUTH65D"))
+        )
+        if self._is_futh55_controller:
+            # The FUTH is a room-temperature/setpoint controller, not an FHK
+            # actuator. C/A/M/L is exposed through a dedicated select entity.
+            self._attr_hvac_modes = [HVACMode.HEAT]
+            self._attr_hvac_mode = HVACMode.HEAT
+            self._attr_supported_features = _SUPPORT_TARGET_TEMPERATURE
+            self._attr_preset_modes = []
+            self._attr_preset_mode = None
+            # Documented FUTH setpoint adjustment range is 8..40 C.
+            self._attr_min_temp = float(_device_option(device, "min_target_temperature", 8.0) if _device_option(device, "min_target_temperature", None) is not None else 8.0)
+            self._attr_max_temp = float(_device_option(device, "max_target_temperature", 40.0) if _device_option(device, "max_target_temperature", None) is not None else 40.0)
+            self._target_temperature = _futh_setpoint_half_degree(max(
+                self._attr_min_temp,
+                min(self._attr_max_temp, self._target_temperature),
+            ))
         self._is_fhk14 = (
             self._eep == "A5-10-06"
             and ("FHK14" in model_text or "F4HK14" in model_text or " FHK " in f" {model_text} ")
@@ -315,7 +340,10 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
                 if restored_target is not None:
                     value = float(restored_target)
                     if self._attr_min_temp <= value <= self._attr_max_temp:
-                        self._target_temperature = value
+                        self._target_temperature = (
+                            _futh_setpoint_half_degree(value)
+                            if self._is_futh55_controller else value
+                        )
             except (TypeError, ValueError):
                 pass
 
@@ -348,7 +376,10 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
                             self._current_temperature = 40.0 if self._is_fhk14 else 0.0
                             self._has_genuine_current_temperature = False
                     else:
-                        self._current_temperature = float(restored_current)
+                        self._current_temperature = (
+                            _futh_setpoint_half_degree(float(restored_current))
+                            if self._is_futh55_controller else float(restored_current)
+                        )
             except (TypeError, ValueError):
                 pass
 
@@ -414,6 +445,7 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
             return None
         if (
             not is_fhk61_priority_device(self.device_config)
+            and not self._is_futh55_controller
             and heating_control_mode(self.device_config, self._entry_options()) != "learned_sensor"
         ):
             return None
@@ -423,7 +455,7 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
         # F64 has its own room-sensor profile; C/A/M/L only belongs to F65.
         # Keep saved F65 choices out of the external path. The F64 encoder
         # ignores this legacy priority keyword and supplies sensor DB0=0x0F.
-        if self._room_temperature_device_kind == "a5_10_06":
+        if self._room_temperature_device_kind == "a5_10_06" and not self._is_futh55_controller:
             source, _entity, _origin = resolve_room_temperature_config(
                 self.device_config, self._entry_options()
             )
@@ -437,7 +469,7 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
     def _priority_manual_active(self) -> bool:
         # HA external temperature is a Function-64 controller; a stale saved
         # manual state must never prevent its periodic source updates.
-        if self._room_temperature_device_kind == "a5_10_06":
+        if self._room_temperature_device_kind == "a5_10_06" and not self._is_futh55_controller:
             source, _entity, _origin = resolve_room_temperature_config(
                 self.device_config, self._entry_options()
             )
@@ -450,9 +482,31 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
             return
         if str(device_id).upper() != str(self.device_config.get("id") or "").upper():
             return
+        if self._is_futh55_controller:
+            if not self._priority_manual_active():
+                self.hass.async_create_task(self._async_send_futh_priority())
+            self.schedule_update_ha_state()
+            return
         if not self._priority_manual_active():
             self._schedule_a5_10_06_room_temperature_push()
         self.schedule_update_ha_state()
+
+    async def _async_send_futh_priority(self) -> None:
+        # Send an ordinary setpoint with the newly selected C/A/L priority.
+        # No imaginary actuator mode feedback is inferred from this TX.
+        priority = self._priority_send_keyword()
+        if priority is None or self._target_temperature is None:
+            return
+        ok = await self.gateway.async_send_actuator_command(
+            self.device_config, "set_temperature",
+            temperature=self._target_temperature,
+            current_temperature=None,
+            heater_mode="normal",
+            controller_priority=priority,
+        )
+        if not ok:
+            self._last_error = self.gateway.last_send_error or "FUTH-Priorität konnte nicht gesendet werden"
+            self.schedule_update_ha_state()
 
     def _entry_options(self) -> dict[str, Any]:
         entry = self.hass.config_entries.async_get_entry(self.gateway.entry_id)
@@ -922,6 +976,21 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
             str(self.device_config.get("sender_id")).upper(),
         }:
             return
+        # A FUTH is a room controller, not an FHK actuator.  Its physical
+        # sensor telegram carries actual/current and target temperatures.
+        # HA sender echoes may contain synthetic 40 C in DB1 and must not
+        # update either value or the FUTH's heating/preset state.
+        decoded = telegram.decoded or {}
+        if self._is_futh55_controller:
+            if (
+                str(telegram.sender_id).upper() != str(self.device_config.get("id") or "").upper()
+                or decoded.get("tx_echo")
+                or decoded.get("direction") in {"to_actuator", "tx", "controller"}
+                or decoded.get("learn_telegram")
+                or decoded.get("org") not in {"0x07", 0x07}
+                or str(decoded.get("data_hex") or "").replace("-", "").upper()[-2:] != "0F"
+            ):
+                return
         # FHK61-family feedback is model specific; do not interpret a
         # controller TX echo as physical relay feedback.
         decoded = telegram.decoded or {}
@@ -981,16 +1050,28 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
                         self._current_temperature = value
                     self._has_genuine_current_temperature = value is not None
             else:
-                self._current_temperature = telegram.decoded["temperature"]
+                received_temperature = telegram.decoded["temperature"]
+                self._current_temperature = (
+                    _futh_setpoint_half_degree(received_temperature)
+                    if self._is_futh55_controller else received_temperature
+                )
         if "target_temperature" in telegram.decoded and not self._matches_sent_f64_target(telegram):
             try:
                 decoded_target = float(telegram.decoded["target_temperature"])
             except (TypeError, ValueError):
                 decoded_target = None
             if decoded_target is not None and self._attr_min_temp <= decoded_target <= self._attr_max_temp:
-                self._target_temperature = decoded_target
+                self._target_temperature = (
+                    _futh_setpoint_half_degree(decoded_target)
+                    if self._is_futh55_controller else decoded_target
+                )
             elif self._target_temperature is None:
                 self._target_temperature = self._attr_min_temp
+        if self._is_futh55_controller:
+            # DB3 of a FUTH A5-10-06 data telegram specifies night setback,
+            # not an FHK actuator operating-mode command.
+            self.schedule_update_ha_state()
+            return
         neutral_f64_sensor_data = (
             self._a5_10_06_controller_profile() == "series14_f64"
             and decoded.get("org") in ("0x07", 0x07)
@@ -1364,6 +1445,12 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
         )
         if temperature is None:
             raise HomeAssistantError("Keine gueltige Zieltemperatur uebergeben")
+        if self._is_futh55_controller:
+            # The physical FUTH dial permits only half-degree setpoints.
+            # Apply the same grid to service calls before sending, preserving
+            # all existing controller-priority and serial-transport behavior.
+            temperature = _futh_setpoint_half_degree(temperature)
+            temperature = max(self._attr_min_temp, min(self._attr_max_temp, temperature))
 
         if self._is_fks_sv or self._is_fks_hora:
             # Battery-powered A5-20-01/A5-20-04 valves are normally asleep.

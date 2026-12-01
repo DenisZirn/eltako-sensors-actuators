@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .model_identity import device_identity_text, technical_device_type, is_model
+
 import logging
 from datetime import datetime
 from typing import Any
@@ -63,6 +65,8 @@ except Exception:  # pragma: no cover
     def slugify(value):
         return re.sub(r"[^a-z0-9_]+", "_", str(value or "").lower()).strip("_")
 
+from .futh_profiles import is_futh, normalize_futh_devices
+from .fsm60b import is_fsm60b_mode4
 from .const import CONF_DEVICES, DOMAIN
 from .bus.eep_a5_09_04 import decode_a5_09_04
 from .device_profiles import is_eltako_illuminance_device, is_legacy_frw_device
@@ -158,15 +162,7 @@ def _is_fbht_device(device: dict[str, Any]) -> bool:
         return False
 
     raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    name_text = " ".join(
-        str(value or "")
-        for value in (
-            device.get("name"),
-            raw.get("name"),
-            device.get("device_family"),
-            raw.get("device_family"),
-        )
-    ).upper()
+    name_text = device_identity_text(device)
 
     if "FBHT" in name_text:
         return True
@@ -179,41 +175,16 @@ def _is_fbht_device(device: dict[str, Any]) -> bool:
     if isinstance(explicit, str):
         explicit = explicit.strip().lower() in {"1", "true", "yes", "on", "ja"}
     if explicit is not None:
-        return bool(explicit)
+        technical = technical_device_type(device)
+        return bool(explicit) and (not technical or "FBHT" in technical)
     return False
 
-
-def _is_fsm60b_mode4(device: dict[str, Any]) -> bool:
-    """Return True for an FSM60B operating-mode-4 A5-30-01 row.
-
-    EEDTOY historically exported some FSM60B rows without device_family and
-    operating_mode.  Prefer the explicit fields, but keep the confirmed
-    A5-30-01 + FSM60B name signature so existing YAML continues to expose the
-    battery value transmitted in every data/status telegram.
-    """
-    if not isinstance(device, dict):
-        return False
-    if normalize_eep(device.get("eep")) != "A5-30-01":
-        return False
-    raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    family = str(device.get("device_family") or raw.get("device_family") or "").strip().upper()
-    name = str(device.get("name") or raw.get("name") or "").strip().upper()
-    mode_value = device.get("operating_mode")
-    if mode_value in (None, ""):
-        mode_value = raw.get("operating_mode")
-    try:
-        mode = int(mode_value) if mode_value not in (None, "") else None
-    except (TypeError, ValueError):
-        mode = None
-    if family == "FSM60B":
-        return mode in (None, 4)
-    return "FSM60B" in name and mode in (None, 4)
 
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
     data = {**entry.data, **entry.options}
     gateway = hass.data[DOMAIN][entry.entry_id]
-    devices = data.get(CONF_DEVICES) or []
+    devices = normalize_futh_devices(data.get(CONF_DEVICES) or [])
 
     entities: list[SensorEntity] = _gateway_status_entities(gateway)
     f4usm61b_battery_ids: set[str] = set()
@@ -239,7 +210,7 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
         # Add one passive EnOcean-ID/address sensor to every imported YAML
         # device, independent of its Home Assistant platform. It is purely
         # diagnostic and must not affect telegram RX/TX paths.
-        if device.get("id"):
+        if device.get("id") and not device.get("futh_auto_hygrostat"):
             entities.append(EltakoDeviceAddressSensor(gateway, device))
 
         if is_legacy_frw_device(device):
@@ -276,21 +247,6 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
                 )
             )
 
-        # FSM60B operating mode 4 transmits its CR2032 battery level in
-        # every A5-30-01 data and status telegram.
-        if _is_fsm60b_mode4(device):
-            entities.append(
-                EltakoYamlValueSensor(
-                    gateway,
-                    device,
-                    "battery_percentage",
-                    "Batterie",
-                    SensorDeviceClass.BATTERY,
-                    PERCENTAGE,
-                    state_class="measurement",
-                )
-            )
-
         if _is_fae14lpr_device(device) and eep == "F6-02-01":
             entities.append(EltakoFAE14LPRModeSensor(gateway, device))
             continue
@@ -304,6 +260,12 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
         # temperature entities. Explicit non-FHK configurations remain intact.
         if is_ftr_temperature_device(device) and _futh55ed_mode(device) in {"", "fhk"}:
             entities.extend(_a5_10_06_entities(gateway, device))
+            continue
+
+        if is_futh(device) and eep in {"A5-10-06", "A5-10-12"}:
+            if eep == "A5-10-12" and platform == "sensor":
+                entities.extend(_futh55ed_hygrostat_entities(gateway, device))
+            # A5-10-06 is exclusively represented by its Climate entity.
             continue
 
         if _is_futh55ed_device(device):
@@ -422,6 +384,7 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
     _remove_obsolete_ftr_hvac_entities(hass, entry, devices)
     _migrate_a5_12_01_registry_entities(hass, entry, devices)
     _migrate_flgtf_entity_ids(hass, entry, devices)
+    _remove_legacy_fsm60b_battery_percentage_entities(hass, entry, devices)
 
     _LOGGER.info(
         "ELTAKO sensor setup entry=%s imported_devices=%s sensor_entities=%s",
@@ -505,6 +468,38 @@ _FLGTF_ENTITY_SUFFIXES: dict[str, tuple[tuple[str, str], ...]] = {
 def _yaml_entity_unique_id(entry_id: str, device: dict[str, Any], suffix: str) -> str:
     base = f"{device_key(device)}_{suffix}".lower().replace(" ", "_").replace("/", "_")
     return f"{DOMAIN}_{entry_id}_{base}"
+
+
+def _remove_legacy_fsm60b_battery_percentage_entities(hass, entry, devices) -> None:
+    """Remove only the obsolete FSM60B BA4 percent sensor from this HA entry.
+
+    This is deliberately limited to exact known unique IDs: do not touch
+    other battery percentage sensors or other config entries.
+    """
+    registry = er.async_get(hass)
+    for device in devices or []:
+        if not is_fsm60b_mode4(device):
+            continue
+        candidate_ids = {
+            _yaml_entity_unique_id(entry.entry_id, device, "Batterie"),
+            f"{DOMAIN}_{entry.entry_id}_{legacy_device_key(device)}_batterie".lower(),
+        }
+        for unique_id in candidate_ids:
+            entity_id = registry.async_get_entity_id("sensor", DOMAIN, unique_id)
+            if not entity_id:
+                continue
+            existing = registry.async_get(entity_id)
+            if (
+                existing is None
+                or existing.platform != DOMAIN
+                or existing.config_entry_id != entry.entry_id
+            ):
+                continue
+            try:
+                registry.async_remove(entity_id)
+                _LOGGER.info("Removed obsolete FSM60B battery percentage sensor %s", entity_id)
+            except Exception:
+                _LOGGER.exception("Failed to remove legacy FSM60B battery sensor %s", entity_id)
 
 
 def _migrate_eltako_illuminance_entities(hass, entry, devices: list[dict[str, Any]]) -> None:
@@ -721,24 +716,13 @@ class EltakoGatewayStatusSensor(EltakoGatewayEntity, SensorEntity):
 
 
 def _rocker_identity_text(device: dict[str, Any], *, include_name: bool = False) -> str:
+    # With a technical EEDTOY type, neither profile_key nor display name may
+    # reclassify the device as a different rocker model.
     if not isinstance(device, dict):
         return ""
-    raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    values = [
-        device.get("profile_key"),
-        device.get("device_type"),
-        device.get("model"),
-        device.get("device_family"),
-        device.get("eltako"),
-        raw.get("profile_key"),
-        raw.get("device_type"),
-        raw.get("model"),
-        raw.get("device_family"),
-        raw.get("eltako"),
-    ]
-    if include_name:
-        values.extend((device.get("name"), raw.get("name")))
-    return " ".join(str(value or "") for value in values).upper()
+    if include_name and not technical_device_type(device):
+        return device_identity_text(device)
+    return device_identity_text(device)
 
 
 def _is_wall_rocker_device(device: dict[str, Any]) -> bool:
@@ -746,8 +730,8 @@ def _is_wall_rocker_device(device: dict[str, Any]) -> bool:
     technical = _rocker_identity_text(device)
     if any(model in technical for model in ("F2T55", "F4T55E", "FT55", "F6-02-01-2CH", "F6-02-01-4CH")):
         return True
-    # Legacy fallback for old YAML without EEDTOY technical identity fields.
-    legacy = _rocker_identity_text(device, include_name=True)
+    # Legacy fallback only when EEDTOY technical identity is unavailable.
+    legacy = _rocker_identity_text(device, include_name=True) if not technical else ""
     return any(model in legacy for model in ("F2T55", "F4T55E", "FT55"))
 
 
@@ -756,7 +740,7 @@ def _is_f4t55e_device(device: dict[str, Any]) -> bool:
     technical = _rocker_identity_text(device)
     if "F4T55E" in technical or "F6-02-01-4CH" in technical:
         return True
-    return "F4T55E" in _rocker_identity_text(device, include_name=True)
+    return not technical and "F4T55E" in _rocker_identity_text(device, include_name=True)
 
 
 def _rocker_button_entities(gateway, device: dict[str, Any]) -> list[SensorEntity]:
@@ -769,17 +753,7 @@ def _rocker_button_entities(gateway, device: dict[str, Any]) -> list[SensorEntit
 
 def _is_fws61_device(device: dict[str, Any]) -> bool:
     raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    haystack = " ".join(
-        str(value or "")
-        for value in (
-            device.get("name"),
-            device.get("device_type"),
-            device.get("comment"),
-            raw.get("name") if isinstance(raw, dict) else "",
-            raw.get("device_type") if isinstance(raw, dict) else "",
-            raw.get("comment") if isinstance(raw, dict) else "",
-        )
-    ).upper()
+    haystack = device_identity_text(device)
     return "FWS61" in haystack
 
 
@@ -1268,7 +1242,6 @@ def _futh55ed_hygrostat_entities(gateway, device: dict[str, Any]) -> list[Sensor
     return [
         EltakoYamlValueSensor(gateway, device, "temperature", "Temperatur", SensorDeviceClass.TEMPERATURE, UnitOfTemperature.CELSIUS),
         EltakoYamlValueSensor(gateway, device, "humidity", "Luftfeuchtigkeit", SensorDeviceClass.HUMIDITY, PERCENTAGE, state_class="measurement"),
-        EltakoYamlValueSensor(gateway, device, "last_seen", "Letztes Telegramm", None, None),
     ]
 
 
@@ -1326,18 +1299,7 @@ def _d5_00_01_has_battery_voltage(device: dict[str, Any]) -> bool:
     misleading and remains permanently unknown.
     """
     raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    haystack = " ".join(
-        str(value or "")
-        for value in (
-            device.get("name"),
-            device.get("device_type"),
-            device.get("comment"),
-            raw.get("name") if isinstance(raw, dict) else "",
-            raw.get("device_type") if isinstance(raw, dict) else "",
-            raw.get("model") if isinstance(raw, dict) else "",
-            raw.get("comment") if isinstance(raw, dict) else "",
-        )
-    ).upper()
+    haystack = device_identity_text(device)
     return "FTKB" in haystack and "FTKE" not in haystack
 
 
@@ -1397,17 +1359,7 @@ def _is_db0_typed_a5_12_01_meter(device: dict[str, Any]) -> bool:
     generic A5-12-01 bit-field filter must not block these telegrams.
     """
     raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    haystack = " ".join(
-        str(value or "")
-        for value in (
-            device.get("name"),
-            device.get("device_type"),
-            device.get("comment"),
-            raw.get("name") if isinstance(raw, dict) else "",
-            raw.get("device_type") if isinstance(raw, dict) else "",
-            raw.get("comment") if isinstance(raw, dict) else "",
-        )
-    ).upper()
+    haystack = device_identity_text(device)
     return any(model in haystack for model in A5_12_01_DB0_TYPED_METER_MODELS)
 
 
@@ -1896,6 +1848,25 @@ class EltakoYamlValueSensor(EltakoYamlEntity, SensorEntity):
             # translation_key when _attr_name is absent, not when it is None.
             if hasattr(self, "_attr_name"):
                 del self._attr_name
+        # Keep robust functional names for FUTH controller sensors even when
+        # HA temporarily lacks custom-integration translations.  Leave all
+        # existing unique IDs/entity IDs untouched.
+        raw_device = device.get("raw") if isinstance(device.get("raw"), dict) else {}
+        model_text = device_identity_text(device)
+        if any(model in model_text for model in ("FUTH55", "FUTH65D")) and normalize_eep(device.get("eep")) in {"A5-10-06", "A5-10-12"}:
+            futh_label = {
+                "temperature": "Isttemperatur",
+                "target_temperature": "Solltemperatur",
+                "hvac_mode": "Betriebsart",
+                "night_setback_k": "Nachtabsenkung",
+                "last_seen": "Letztes Telegramm",
+                "humidity": "Luftfeuchtigkeit",
+            }.get(key)
+            if futh_label:
+                self._attr_name = futh_label
+                # The explicit localized fallback is more reliable than an
+                # unresolved translation key on custom integration reload.
+                self._attr_translation_key = None
         self._value = None
         self._last_valid_numeric_value = None
         self._last_energy_sample_for_power = None
@@ -1905,6 +1876,9 @@ class EltakoYamlValueSensor(EltakoYamlEntity, SensorEntity):
         self._smooth_temperature = (device_class == SensorDeviceClass.TEMPERATURE and key == "temperature")
         self._attr_device_class = device_class
         self._attr_native_unit_of_measurement = unit
+        if (key == "humidity" and normalize_eep(device.get("eep")) == "A5-10-12"
+                and is_futh(device)):
+            self._attr_suggested_display_precision = 0
 
         if key == "frw_status":
             self._attr_device_class = getattr(SensorDeviceClass, "ENUM", None)
@@ -1969,6 +1943,12 @@ class EltakoYamlValueSensor(EltakoYamlEntity, SensorEntity):
                 return
         if self.key in {"button_label_de", "button_position"}:
             value = _normalize_rocker_position(value)
+        if (self.key == "humidity" and normalize_eep(self.device_config.get("eep")) == "A5-10-12"
+                and is_futh(self.device_config)):
+            try:
+                value = int(float(value) + 0.5)
+            except (TypeError, ValueError):
+                return
         self._value = value
         if normalize_eep(self.device_config.get("eep")) == "A5-12-01" and self.key in {"energy_total", "counter"}:
             try:
@@ -2167,6 +2147,18 @@ class EltakoYamlValueSensor(EltakoYamlEntity, SensorEntity):
 
             self._last_valid_numeric_value = numeric_value
 
+        # FUTH A5-10-12 humidity is shown as whole percent. Keep the
+        # received fractional measurement in diagnostics and do not alter
+        # the generic A5-10-12 decoder or other humidity devices.
+        if (
+            self.key == "humidity"
+            and normalize_eep(self.device_config.get("eep")) == "A5-10-12"
+            and is_futh(self.device_config)
+        ):
+            try:
+                new_value = int(float(new_value) + 0.5)
+            except (TypeError, ValueError):
+                return
         self._value = self._apply_temperature_smoothing(new_value)
         self.schedule_update_ha_state()
 

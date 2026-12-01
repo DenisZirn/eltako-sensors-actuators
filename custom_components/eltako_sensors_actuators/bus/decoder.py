@@ -197,20 +197,11 @@ def _decode_rps(data_byte: int, eep: str) -> dict[str, Any]:
 def _decode_4bs(data: bytes, eep: str) -> dict[str, Any]:
     db3, db2, db1, db0 = data
 
-    # FSM60B can be changed between BA3 and BA4 without changing its EnOcean ID.
-    # Detect the active operating mode from the actual field telegram instead of
-    # trusting a possibly stale YAML EEP.
-    if eep in ("A5-30-01", "A5-30-03"):
-        if data in (
-            bytes((0x00, 0x90, 0x00, 0x0E)),
-            bytes((0x00, 0x90, 0xFF, 0x0E)),
-        ):
-            eep = "A5-30-01"
-        elif data in (
-            bytes((0x00, 0x00, 0x0F, 0x08)),
-            bytes((0x00, 0x00, 0x1F, 0x08)),
-        ):
-            eep = "A5-30-03"
+    # A5-30-01 (FSM60B mode 4) and A5-30-03 (FSM60B mode 3,
+    # FRWB/FHMB) cannot be reliably distinguished using DB2.  DB2 is the
+    # full, freely varying battery byte in mode 4, not a 0x90 signature.
+    # Decode using the explicitly configured EEP, never switch profiles
+    # based on a magic battery value.
 
     if eep == "A5-30-03":
         # FRWB and FSM60B BA3 share EEP A5-30-03.
@@ -260,30 +251,40 @@ def _decode_4bs(data: bytes, eep: str) -> dict[str, Any]:
         #   00-8F-00-0E = input/contact active (pressed)
         #   00-8F-FF-0E = input/contact inactive (released)
         #
-        # The contact state is carried in DB1, while the battery status is
-        # carried independently in the lower nibble of DB2.  Keeping these
-        # fields separate prevents a contact change from incorrectly setting
-        # the battery entity to 0 percent.
+        # The contact is carried in DB1 (existing mapping unchanged).
+        # EEP A5-30-01 specifies the complete DB2 byte as supply/battery
+        # status: 0..120 LOW, 121..255 OK; no percentage mapping exists.
         learn = not bool(db0 & 0x08)
+        battery_raw = int(db2)
+        common = {
+            "learn": learn,
+            "learn_telegram": learn,
+            "data_telegram": not learn,
+            "value": data.hex("-"),
+            "battery_raw": battery_raw,
+        }
+        if learn:
+            # Learning traffic is not a contact or battery measurement.
+            # Retain the raw byte for diagnostics but publish no state fields.
+            common["telegram_type"] = "fsm60b_ba4_teach_in"
+            return common
+        if db0 != 0x0E or db1 not in (0x00, 0xFF):
+            common["ignored"] = True
+            common["telegram_type"] = "fsm60b_ba4_unrecognized"
+            return common
         contact_closed = db1 == 0x00
         contact_open = not contact_closed
-        battery_raw = int(db2 & 0x0F)
-        battery_percentage = round(battery_raw / 15.0 * 100.0)
-        return {
+        common.update({
             "open": contact_open,
             "closed": contact_closed,
             "contact_open": contact_open,
             "contact_closed": contact_closed,
             "pressed": contact_closed,
-            "learn": learn,
-            "learn_telegram": learn,
-            "data_telegram": not learn,
-            "battery_raw": battery_raw,
-            "battery_percentage": battery_percentage,
-            "battery_low": battery_raw <= 2,
-            "value": data.hex("-"),
+            "battery_low": battery_raw <= 120,
+            "battery_status": "schwach" if battery_raw <= 120 else "OK",
             "telegram_type": "fsm60b_ba4_contact_battery",
-        }
+        })
+        return common
 
     if eep == "A5-14-09":
         return decode_ffg7b_a5(data)

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .model_identity import device_identity_text, technical_device_type, is_model
+
 from typing import Any
 import re
 
@@ -135,11 +137,8 @@ def _bool_option(value: Any, default: bool = False) -> bool:
 
 
 def _technical_device_type(device: dict[str, Any]) -> str:
-    """Technical EEDTOY model, never inferred from a user-supplied name."""
-    if not isinstance(device, dict):
-        return ""
-    raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    return str(device.get("device_type") or raw.get("device_type") or "").strip().upper()
+    """Compatibility alias for the shared authoritative EEDTOY identity."""
+    return technical_device_type(device)
 
 
 def _is_f4usm61b_device(device: dict[str, Any]) -> bool:
@@ -153,8 +152,7 @@ def _is_f4usm61b_device(device: dict[str, Any]) -> bool:
     explicit = device.get("device_family") or raw.get("device_family")
     if str(explicit or "").strip().upper() == "F4USM61B":
         return True
-    text = " ".join(str(value or "") for value in (device.get("name"), raw.get("name"))).upper()
-    return "F4USM61B" in text
+    return "F4USM61B" in device_identity_text(device)
 
 
 
@@ -166,6 +164,10 @@ def _device_family(device: dict[str, Any]) -> str:
     for family in ("FTS14EM", "FAE14LPR", "F4USM61B"):
         if family in technical_type:
             return family
+    if technical_type:
+        # Never allow device_family, model or the display name to overrule
+        # the authoritative device_type exported by EEDTOY.
+        return ""
     explicit = device.get("device_family") or raw.get("device_family")
     if explicit:
         return str(explicit).strip().upper()
@@ -189,8 +191,10 @@ def _device_family(device: dict[str, Any]) -> str:
         if family in technical:
             return family
 
-    # Legacy fallback for old YAML files without technical metadata.
-    text = " ".join(str(value or "") for value in (device.get("name"), raw.get("name"))).upper()
+    # Legacy fallback only if no authoritative technical identity exists.
+    if technical_device_type(device):
+        return ""
+    text = device_identity_text(device)
     for family in ("FTS14EM", "FAE14LPR", "F4USM61B"):
         if family in text:
             return family
@@ -247,20 +251,7 @@ def _is_frwb_device(device: dict[str, Any]) -> bool:
     technical = _technical_device_type(device)
     if technical:
         return "FRWB" in technical
-    text = " ".join(
-        str(value or "")
-        for value in (
-            device.get("name"),
-            device.get("device_type"),
-            device.get("model"),
-            device.get("eltako"),
-            raw.get("name"),
-            raw.get("device_type"),
-            raw.get("model"),
-            raw.get("eltako"),
-        )
-    ).upper()
-    return "FRWB" in text
+    return is_model(device, "FRWB")
 
 
 def _is_flgtf_device(device: dict[str, Any]) -> bool:
@@ -344,11 +335,12 @@ def _is_futh55ed_device(device: dict[str, Any]) -> bool:
     """Return True for configured FUTH/FTR room-controller profiles."""
     if not isinstance(device, dict):
         return False
+    technical = technical_device_type(device)
+    if technical:
+        return any(model in technical for model in ("FUTH55", "FUTH65D", "FTR55", "FTR65", "FTRF65"))
     if _futh55ed_mode(device):
         return True
-    raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    text = " ".join(str(value or "") for value in (device.get("name"), device.get("model"), device.get("eltako"), raw.get("name"), raw.get("model"), raw.get("eltako"))).upper()
-    return any(model in text for model in ("FUTH55ED", "FTR55", "FTR65", "FTRF65"))
+    return is_model(device, "FUTH55", "FUTH65D", "FTR55", "FTR65", "FTRF65")
 
 
 def _is_ffg7b_device(device: dict[str, Any]) -> bool:
@@ -369,21 +361,9 @@ def _is_ffg7b_device(device: dict[str, Any]) -> bool:
     if isinstance(explicit, str):
         explicit = explicit.strip().lower() in {"1", "true", "yes", "on", "ja"}
     if explicit is not None:
-        return bool(explicit)
-    text = " ".join(
-        str(value or "")
-        for value in (
-            device.get("name"),
-            device.get("device_type"),
-            device.get("model"),
-            device.get("eltako"),
-            raw.get("name"),
-            raw.get("device_type"),
-            raw.get("model"),
-            raw.get("eltako"),
-        )
-    ).upper()
-    return "FFG7B" in text
+        model = technical_device_type(device)
+        return bool(explicit) and (not model or "FFG7B" in model)
+    return is_model(device, "FFG7B")
 
 
 class EltakoGatewayEntity(Entity):
@@ -440,6 +420,11 @@ class EltakoBaseEntity(RestoreEntity):
             )
             model = str(technical_model).strip() if technical_model else (f"EEP {eep}" if eep else "ELTAKO Device")
             suggested_area = str(_device_option(self.device_config, "area", "") or "").strip() or None
+            # A FUTH broadcasts its FHK room and A5-10-12 humidity values
+            # from distinct EnOcean sender IDs, but is one physical device.
+            # Keep the existing FHK climate device identifier unchanged.
+            if self.device_config.get("futh_parent_id"):
+                device_id = str(self.device_config["futh_parent_id"]).upper()
 
             # FLGTF sends TVOC and temperature/humidity as two EnOcean IDs
             # (A5-09-0C and A5-04-02, usually ID + 1).  In Home Assistant this

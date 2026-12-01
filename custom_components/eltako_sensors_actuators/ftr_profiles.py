@@ -8,6 +8,8 @@ References: ELTAKO sensor telegrams; FTR78S A5-10-03 data sheet.
 """
 from __future__ import annotations
 
+from .model_identity import device_identity_text, technical_device_type, is_model
+
 import re
 from typing import Any
 
@@ -25,16 +27,8 @@ def ftr_model(device: Any) -> str | None:
     """Identify an FTR model from EEDTOY YAML, including older name-only rows."""
     if not isinstance(device, dict):
         return None
-    raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    for value in (
-        device.get("device_type"), raw.get("device_type"),
-        device.get("model"), raw.get("model"),
-        device.get("name"), raw.get("name"),
-    ):
-        match = _FTR_MODEL.search(str(value or "").upper())
-        if match:
-            return match.group(1)
-    return None
+    match = _FTR_MODEL.search(device_identity_text(device))
+    return match.group(1) if match else None
 
 
 def is_ftr_temperature_device(device: Any) -> bool:
