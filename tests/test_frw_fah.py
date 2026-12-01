@@ -1,7 +1,6 @@
 """Regression checks for FAH/FHD60SB and legacy FRW device profiles."""
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 import unittest
 
@@ -12,10 +11,8 @@ MODULE_PATH = (
     / "eltako_sensors_actuators"
     / "device_profiles.py"
 )
-SPEC = importlib.util.spec_from_file_location("eltako_device_profiles_under_test", MODULE_PATH)
-assert SPEC is not None and SPEC.loader is not None
-MODULE = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(MODULE)
+from test_fks_sv_room_temperature import PKG, _load
+MODULE = _load(f"{PKG}.device_profiles", MODULE_PATH)
 
 
 class DeviceProfilesTest(unittest.TestCase):
