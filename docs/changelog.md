@@ -2,6 +2,18 @@
 
 [← Dokumentationsübersicht](README.md)
 
+## Änderungen in v0.1.170
+
+- **FSM60B:** Die in EEDTOY eingestellten Betriebsarten BA1–BA4 (`operating_mode`) werden gerätespezifisch verarbeitet.
+- **FRGBW71L:** Verbesserte Steuerung und Auswertung der RGBW-Kanalrückmeldungen.
+- **F4USM61B:** In Betriebsart 6 wird der Bewegungstelegramm-Status nicht mehr doppelt invertiert.
+- **FUTH/FTR:** Präzisere Geräteerkennung und Reglerprofile; das FUTH-Controller-Lerntelegramm wurde angepasst. Die Hardwarebestätigung dieser Einlernfunktion steht noch aus.
+- **FHK61:** Die bisherige Einschränkung bleibt bestehen: Temperaturregelung ohne eingelernte Betriebsart verwenden.
+- **Qualität:** 197 Regressionstests sowie HACS und hassfest bei Freigabe erfolgreich. Zwei Installations-ZIP-Varianten veröffentlicht.
+
+[Release-Hinweise v0.1.170](../RELEASE_NOTES_v0.1.170.md)
+
+
 ## Änderungen in v0.1.169
 
 - **FRGBW14:** Stabile Helligkeit bei Farbwechseln und einzelnen Kanalrückmeldungen.
