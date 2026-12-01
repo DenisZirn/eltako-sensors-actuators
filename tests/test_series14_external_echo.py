@@ -30,6 +30,7 @@ def _gateway_rx_handler():
         # These unrelated models are not used by the fixed Series-14 fixtures.
         "_is_f2l14_device": lambda device: False,
         "_is_frgbw14_device_config": lambda device: False,
+        "_is_rgbw_device_config": lambda device: False,
     }
     for name in (
         "_normalized_address_or_none", "_get_sender_id",
