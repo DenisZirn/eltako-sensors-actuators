@@ -1,0 +1,18 @@
+{
+  "tag": "v0.1.170",
+  "status": "success",
+  "checked_assets": [
+    {
+      "name": "ELTAKO_Sensors_Actuators.zip",
+      "size_bytes": 457900,
+      "sha256": "1eef95cc9343a0f56a9f1e3536fee4f36290623ed2d0c69b16abd9d8dd810c95",
+      "files": 64
+    },
+    {
+      "name": "eltako_sensors_actuators_v0.1.170.zip",
+      "size_bytes": 461100,
+      "sha256": "24f37f35a2fe4bfc33a2421986a03ca9d7139b961957ef92e49e6e678c3ee255",
+      "files": 64
+    }
+  ]
+}
