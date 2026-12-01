@@ -1,0 +1,84 @@
+name: Verify v0.1.170 published assets
+
+on:
+  push:
+    branches: [release/v0.1.170]
+    paths:
+      - '.github/workflows/verify-release-v0.1.170.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Inspect downloadable release archives
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          import subprocess
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          report = {'tag': 'v0.1.170', 'status': 'failed', 'checked_assets': []}
+          try:
+              release = json.loads(subprocess.check_output(
+                  ['gh', 'release', 'view', 'v0.1.170', '--json', 'tagName,isDraft,isPrerelease,assets'], text=True
+              ))
+              assert release['tagName'] == 'v0.1.170', release
+              assert not release['isDraft'] and not release['isPrerelease'], release
+              expected = {'ELTAKO_Sensors_Actuators.zip', 'eltako_sensors_actuators_v0.1.170.zip'}
+              actual = {asset['name'] for asset in release['assets']}
+              assert expected <= actual, f'Missing release assets: {expected - actual}'
+              dest = Path('/tmp/release-v0.1.170')
+              dest.mkdir(parents=True, exist_ok=True)
+              subprocess.run(['gh', 'release', 'download', 'v0.1.170', '--dir', str(dest),
+                  '--pattern', 'ELTAKO_Sensors_Actuators.zip',
+                  '--pattern', 'eltako_sensors_actuators_v0.1.170.zip'], check=True)
+              roots = {}
+              for name in sorted(expected):
+                  path = dest / name
+                  with ZipFile(path) as archive:
+                      assert archive.testzip() is None, name
+                      data = {n: archive.read(n) for n in archive.namelist()}
+                  prefix = '' if name == 'ELTAKO_Sensors_Actuators.zip' else 'eltako_sensors_actuators/'
+                  entries = {n[len(prefix):]: content for n, content in data.items() if n.startswith(prefix)}
+                  assert len(entries) == 64, (name, len(entries))
+                  assert json.loads(entries['manifest.json'])['version'] == '0.1.170'
+                  source = Path('custom_components/eltako_sensors_actuators')
+                  for n, content in entries.items():
+                      assert (source / n).read_bytes() == content, f'Source mismatch in {name}: {n}'
+                  roots[name] = entries
+                  report['checked_assets'].append({'name': name, 'size_bytes': path.stat().st_size,
+                      'sha256': hashlib.sha256(path.read_bytes()).hexdigest(), 'files': len(entries)})
+              assert roots['ELTAKO_Sensors_Actuators.zip'] == roots['eltako_sensors_actuators_v0.1.170.zip']
+              report['status'] = 'success'
+          except Exception as error:
+              report['error'] = f'{type(error).__name__}: {error}'
+          Path('release-v0.1.170-verification.json').write_text(
+              json.dumps(report, indent=2, ensure_ascii=False) + '\n', encoding='utf-8'
+          )
+          print(json.dumps(report, indent=2, ensure_ascii=False))
+          PY
+      - name: Record verification result on release branch
+        if: always()
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add release-v0.1.170-verification.json
+          git commit -m 'Record v0.1.170 published asset verification [skip ci]' || exit 0
+          git push
+      - name: Fail verification if any release artifact is incomplete
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          record = json.loads(Path('release-v0.1.170-verification.json').read_text(encoding='utf-8'))
+          assert record['status'] == 'success', record
+          PY
