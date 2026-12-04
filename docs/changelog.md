@@ -2,6 +2,16 @@
 
 [← Dokumentationsübersicht](README.md)
 
+## Änderungen in v0.1.171
+
+- Rückwärtskompatibilität älterer EEDTOY-Sensorprofile.
+- Verbesserte Registry-Migrationen und Erhalt bestehender Entity-IDs.
+- FUTH: gemeinsame Isttemperatur für Climate und Temperatursensor.
+- FTR: Bereinigung veralteter Frostschutzentitäten.
+- 212 automatisierte Regressionstests im getesteten Entwicklungsstand.
+
+[Release-Hinweise v0.1.171](../RELEASE_NOTES_v0.1.171.md)
+
 ## Änderungen in v0.1.170
 
 - **FSM60B:** Die in EEDTOY eingestellten Betriebsarten BA1–BA4 (`operating_mode`) werden gerätespezifisch verarbeitet.

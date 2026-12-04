@@ -4,7 +4,7 @@
 
 ## Voraussetzungen
 
-- Home Assistant **2026.11.0 oder neuer** für v0.1.170.
+- Home Assistant **2026.11.0 oder neuer** für v0.1.171.
 - Ein kompatibles Gateway, z. B. **FAM-USB** oder **FGW14-USB**; siehe [Gateways](gateways.md).
 - Schreibzugriff auf die Home-Assistant-Konfiguration für die manuelle Installation.
 - Für die komfortable Geräteeinrichtung empfiehlt sich [EEDTOY](eedtoy.md).
@@ -24,7 +24,7 @@ Die [öffentliche Katalogaufnahme](https://github.com/hacs/default/pull/13465) w
 
 ## Manuelle Installation
 
-1. Das [manuelle Installationspaket `eltako_sensors_actuators_v0.1.170.zip`](https://github.com/DenisZirn/eltako-sensors-actuators/releases/download/v0.1.170/eltako_sensors_actuators_v0.1.170.zip) herunterladen.
+1. Das [manuelle Installationspaket `eltako_sensors_actuators_v0.1.171.zip`](https://github.com/DenisZirn/eltako-sensors-actuators/releases/download/v0.1.171/eltako_sensors_actuators_v0.1.171.zip) herunterladen.
 2. Archiv entpacken und den enthaltenen Ordner `eltako_sensors_actuators` nach
    `/config/custom_components/` kopieren.
 3. Kontrollieren, dass die Dateien direkt an dieser Stelle liegen:
@@ -44,7 +44,7 @@ Die [öffentliche Katalogaufnahme](https://github.com/hacs/default/pull/13465) w
 
 Das zusätzlich veröffentlichte `ELTAKO_Sensors_Actuators.zip` ist das Paket für Marketplace/HACS. Dort liegen die Integrationsdateien direkt an der Archivwurzel.
 
-**FHK61-Hinweis für v0.1.170:** Die Temperatursteuerung bleibt enthalten und funktioniert im bestätigten Aufbau ohne eingelernte Betriebsart. Bitte beim FHK61 vorerst **keine Betriebsart einlernen**; dieser Teil wird separat weiter geprüft.
+**FHK61-Hinweis für v0.1.171:** Die Temperatursteuerung bleibt enthalten und funktioniert im bestätigten Aufbau ohne eingelernte Betriebsart. Bitte beim FHK61 vorerst **keine Betriebsart einlernen**; dieser Teil wird separat weiter geprüft.
 
 ## Einrichtung nach der Installation
 
