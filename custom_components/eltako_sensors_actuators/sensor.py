@@ -981,8 +981,13 @@ def _remove_obsolete_d5_battery_entities(hass, entry, devices: list[dict[str, An
         # from D5-00-01 to F6-10-00.  FTKE does not send battery voltage.
         if eep not in ("D5-00-01", "F6-10-00"):
             continue
-        if eep == "D5-00-01" and _d5_00_01_has_battery_voltage(device):
-            continue
+        if eep == "D5-00-01":
+            # FTK is a shared historical profile. Missing subtype evidence
+            # is not sufficient justification to delete a registry entry.
+            if _d5_00_01_has_battery_voltage(device):
+                continue
+            if "FTKE" not in technical_device_type(device):
+                continue
         obsolete_unique_ids.add(f"{DOMAIN}_{entry.entry_id}_{device_key(device)}_batteriespannung")
         # The previous wrong FTKE export used the same device address/name but
         # D5-00-01 in the unique_id.  Add that legacy key explicitly.

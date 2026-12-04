@@ -34,6 +34,8 @@ def device_identity_text(device: Any) -> str:
         for key in ("model", "device_family", "profile_key", "eltako")
         if (value := source.get(key)) not in (None, "")
     ]
+    technical = [value for value in technical
+                 if not re.fullmatch(r"[0-9A-F]{2}[-_][0-9A-F]{2}[-_][0-9A-F]{2}", value)]
     if technical:
         return " ".join(technical)
     return " ".join(str(value or "").upper() for value in (device.get("name"), raw.get("name"))).strip()

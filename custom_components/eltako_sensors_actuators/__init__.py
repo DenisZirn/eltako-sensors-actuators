@@ -122,7 +122,11 @@ def _async_migrate_stable_entity_unique_ids(
         if getattr(entity, "config_entry_id", None) == entry.entry_id
         and getattr(entity, "platform", None) == DOMAIN
     ]
-    used_unique_ids = {str(getattr(entity, "unique_id", "") or ""): entity.entity_id for entity in entries}
+    # Home Assistant unique IDs are scoped by entity domain and platform.
+    used_unique_ids = {
+        (entity.entity_id.split(".", 1)[0], str(getattr(entity, "unique_id", "") or "")): entity.entity_id
+        for entity in entries
+    }
 
     # Longest prefix first avoids accidental partial-prefix matches.
     ordered = sorted(mappings.items(), key=lambda item: len(item[0]), reverse=True)
@@ -135,7 +139,8 @@ def _async_migrate_stable_entity_unique_ids(
             new_unique_id = f"{new_prefix}{suffix}"
             if new_unique_id == current:
                 break
-            occupied = used_unique_ids.get(new_unique_id)
+            entity_domain = entity.entity_id.split(".", 1)[0]
+            occupied = used_unique_ids.get((entity_domain, new_unique_id))
             if occupied and occupied != entity.entity_id:
                 _LOGGER.warning(
                     "ELTAKO unique-id migration skipped for %s: target %s is already used by %s",
@@ -146,8 +151,8 @@ def _async_migrate_stable_entity_unique_ids(
                 break
             try:
                 registry.async_update_entity(entity.entity_id, new_unique_id=new_unique_id)
-                used_unique_ids.pop(current, None)
-                used_unique_ids[new_unique_id] = entity.entity_id
+                used_unique_ids.pop((entity_domain, current), None)
+                used_unique_ids[(entity_domain, new_unique_id)] = entity.entity_id
                 _LOGGER.info(
                     "Migrated ELTAKO entity unique_id without changing entity_id: %s",
                     entity.entity_id,

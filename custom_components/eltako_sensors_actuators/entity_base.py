@@ -39,7 +39,7 @@ def legacy_device_key(device: dict[str, Any]) -> str:
     gateway = device.get("gateway") if isinstance(device.get("gateway"), dict) else {}
     gateway_id = gateway.get("id") or gateway.get("device_type") or "gateway"
     return (
-        f"{gateway_id}_{normalize_platform(device.get('platform'))}_{device.get('id')}_{device.get('eep')}"
+        f"{gateway_id}_{normalize_platform(device.get('platform'))}_{device.get('_registry_original_id') or device.get('id')}_{device.get('eep')}"
         .lower()
         .replace(" ", "_")
         .replace("/", "_")
