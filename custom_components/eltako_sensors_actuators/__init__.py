@@ -86,6 +86,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Home Assistant keeps the existing entity_id while only the registry's
     # technical unique_id changes, so dashboards and automations remain intact.
     _async_migrate_stable_entity_unique_ids(hass, entry, devices if isinstance(devices, list) else [])
+    _async_migrate_futh_v170_unique_ids(hass, entry, devices)
 
     # Normal options changes do not reload. Only the one-shot flag written by
     # a successful YAML import or connection update triggers a reload.
@@ -153,6 +154,40 @@ def _async_migrate_stable_entity_unique_ids(
                 )
             except Exception:
                 _LOGGER.exception("Failed to migrate ELTAKO unique_id for %s", entity.entity_id)
+            break
+
+
+def _async_migrate_futh_v170_unique_ids(hass, entry, devices) -> None:
+    """Keep v169 identities; adopt a v170-only entity if no old entry exists."""
+    registry = er.async_get(hass)
+    prefix = f"{DOMAIN}_{entry.entry_id}_"
+    mappings = {}
+    for device in devices or []:
+        if not isinstance(device, dict) or not device.get("_registry_original_id"):
+            continue
+        current = dict(device)
+        current.pop("_registry_original_id", None)
+        new_key = device_key(current)
+        old_key = device_key(device)
+        if new_key != old_key:
+            mappings[prefix + new_key] = prefix + old_key
+    entries = [e for e in list(registry.entities.values())
+               if e.platform == DOMAIN and e.config_entry_id == entry.entry_id]
+    for entity in entries:
+        for new_prefix, old_prefix in sorted(mappings.items(), key=lambda pair: -len(pair[0])):
+            uid = entity.unique_id
+            if uid != new_prefix and not uid.startswith(new_prefix + "_"):
+                continue
+            target = old_prefix + uid[len(new_prefix):]
+            domain = entity.entity_id.split(".", 1)[0]
+            occupied = registry.async_get_entity_id(domain, DOMAIN, target)
+            if occupied is None:
+                try:
+                    registry.async_update_entity(entity.entity_id, new_unique_id=target)
+                except Exception:
+                    _LOGGER.exception("Failed to migrate FUTH v170 entity %s", entity.entity_id)
+            elif occupied != entity.entity_id:
+                _LOGGER.warning("FUTH registry conflict: preserving original %s; duplicate %s needs review", occupied, entity.entity_id)
             break
 
 

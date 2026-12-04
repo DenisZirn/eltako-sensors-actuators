@@ -49,10 +49,12 @@ def normalize_futh_devices(devices: list[dict]) -> list[dict]:
         if eep == "A5-10-06":
             corrected = _replace_last_byte(addr, 0x12, 0x01)
             if corrected:
+                d["_registry_original_id"] = addr
                 d["id"] = corrected
         elif eep == "A5-10-12":
             corrected = _replace_last_byte(addr, 0x01, 0x12)
             if corrected:
+                d["_registry_original_id"] = addr
                 d["id"] = corrected
         result.append(d)
 
@@ -75,7 +77,7 @@ def normalize_futh_devices(devices: list[dict]) -> list[dict]:
         for d in result if isinstance(d, dict)
     }
     for hygro_addr, parent in room_1.items():
-        parent_addr = str(parent["id"]).upper()
+        parent_addr = str(parent.get("_registry_original_id") or parent["id"]).upper()
         # If imported explicitly, attach it to the same HA device without
         # altering its existing entity identity or decoding profile.
         for d in result:
@@ -97,7 +99,7 @@ def normalize_futh_devices(devices: list[dict]) -> list[dict]:
         })
         # A new physical sender must not inherit the climate unique_id or
         # its virtual outbound sender attributes.
-        for key in ("unique_id", "sender_id", "sender_eep"):
+        for key in ("unique_id", "sender_id", "sender_eep", "_registry_original_id"):
             companion.pop(key, None)
         raw = dict(companion.get("raw") or {}) if isinstance(companion.get("raw"), dict) else {}
         for key in ("unique_id", "sender_id", "sender_eep"):

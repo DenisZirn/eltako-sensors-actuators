@@ -76,7 +76,7 @@ def is_legacy_frw_device(device: dict[str, Any]) -> bool:
     # A deliberate smoke device_class is an unambiguous opt-in for old YAML
     # that has no technical model identity (e.g., name "In Garage").
     return (
-        not technical_device_type(device)
+        (not technical_device_type(device) or technical_device_type(device) == "F6-02-01")
         and str(device.get("device_class") or raw.get("device_class") or "").strip().lower() == "smoke"
     )
 
