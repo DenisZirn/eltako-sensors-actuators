@@ -48,7 +48,7 @@ from .bus.eep_a5_20_01 import (
     encode_a5_20_01_temperature_setpoint_data,
     encode_a5_20_01_valve_position_data,
 )
-from .futh_profiles import is_futh, normalize_futh_devices
+from .futh_profiles import is_futh, normalize_futh_devices, futh_temperature_channel
 from .const import (
     CONF_DEVICES,
     DOMAIN,
@@ -323,6 +323,10 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
         self._teach_in_reply_task = None
         self._room_temperature_push_task = None
         self._room_temperature_push_pending = False
+        self._futh_temperature = (
+            futh_temperature_channel(gateway, device) if self._is_futh55_controller else None
+        )
+        self._remove_futh_temperature_listener = None
         self._remove_listener = gateway.register_listener(self._handle_telegram)
         self._remove_temperature_options_listener = None
         self._remove_external_temperature_listener = None
@@ -367,7 +371,7 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
                         self._has_genuine_current_temperature = bool(
                             restored_genuine and self._internal_temperature is not None
                         )
-                elif restored_current is not None:
+                elif restored_current is not None and getattr(self, "_futh_temperature", None) is None:
                     if self._is_fhk14 or self._is_fae14lpr:
                         if restored_genuine:
                             self._current_temperature = float(restored_current)
@@ -415,6 +419,12 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
                     pass
                 self._last_controller_telegram = attrs.get("letztes_controllertelegramm")
                 self._last_controller_response = attrs.get("letzte_controllerantwort")
+
+        if getattr(self, "_futh_temperature", None) is not None:
+            self._current_temperature = self._futh_temperature.value
+            self._remove_futh_temperature_listener = self._futh_temperature.subscribe(
+                self._on_futh_temperature
+            )
 
         if supports_heating_priority(self.device_config):
             self._remove_heating_priority_listener = async_dispatcher_connect(
@@ -963,7 +973,16 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
         configured_ids.discard("")
         return sender in configured_ids
 
+    def _on_futh_temperature(self, value) -> None:
+        self._current_temperature = value
+        self.schedule_update_ha_state()
+
     def _handle_telegram(self, telegram) -> None:
+        channel = getattr(self, "_futh_temperature", None)
+        if channel is not None and channel.update(telegram):
+            # A5-10-12 is the sole source of current temperature; it must
+            # never change the thermostat target or controller priority.
+            return
         if self._is_fks_sv:
             self._handle_fks_sv_telegram(telegram)
             return
@@ -1036,7 +1055,7 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
             self._last_rx = _now_iso()
             self.schedule_update_ha_state()
             return
-        if "temperature" in telegram.decoded:
+        if "temperature" in telegram.decoded and channel is None:
             if self._is_fhk14 or self._is_fae14lpr:
                 # A5-10-06 controller telegrams contain a synthetic DB1 value
                 # (40 °C when no room sensor value is transmitted). Only a
@@ -1552,6 +1571,9 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
             self.schedule_update_ha_state()
 
     async def async_will_remove_from_hass(self) -> None:
+        if getattr(self, "_remove_futh_temperature_listener", None) is not None:
+            self._remove_futh_temperature_listener()
+            self._remove_futh_temperature_listener = None
         self._room_temperature_push_pending = False
         for task in (
             self._control_reply_task,

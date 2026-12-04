@@ -187,5 +187,56 @@ class UpgradeCompatibilityTests(unittest.TestCase):
         cleanup(None, SimpleNamespace(entry_id=ENTRY), [dict(old, device_type="FTKE")])
         self.assertNotIn(existing.entity_id, registry.entities)
 
+
+    def test_futh_shared_temperature_is_filtered_once_per_telegram(self):
+        old = {"id": "FF-97-42-01", "eep": "A5-10-06", "platform": "climate", "device_type": "FUTH55"}
+        parent, hygro = futh.normalize_futh_devices([old])
+        gateway = SimpleNamespace()
+        climate_channel = futh.futh_temperature_channel(gateway, parent)
+        sensor_channel = futh.futh_temperature_channel(gateway, hygro)
+        self.assertIs(climate_channel, sensor_channel)
+        self.assertEqual(sensor_channel.sender_id, "FF-97-42-12")
+        climate_values, sensor_values = [], []
+        climate_channel.subscribe(climate_values.append)
+        sensor_channel.subscribe(sensor_values.append)
+        def frame(sender, eep, **decoded):
+            return SimpleNamespace(sender_id=sender, eep=eep, decoded=decoded)
+        for temperature in (19.2, 20.0):
+            telegram = frame("FF-97-42-12", "A5-10-12", temperature=temperature)
+            self.assertTrue(climate_channel.update(telegram))
+            self.assertTrue(sensor_channel.update(telegram))
+        self.assertEqual(climate_values, [19.2, 19.4])
+        self.assertEqual(sensor_values, climate_values)
+        self.assertFalse(climate_channel.update(frame("FF-97-42-01", "A5-10-06", temperature=25)))
+        self.assertFalse(climate_channel.update(frame("FF-97-43-12", "A5-10-12", temperature=30)))
+        self.assertTrue(climate_channel.update(frame("FF-97-42-12", "A5-10-12", temperature=40, learn_telegram=True)))
+        self.assertEqual(climate_channel.value, 19.4)
+        self.assertIsNot(futh.futh_temperature_channel(SimpleNamespace(), parent), climate_channel)
+
+    def test_futh_shared_temperature_restore_and_listener_removal(self):
+        channel = futh.FuthTemperatureChannel("FF-97-42-12")
+        values = []
+        remove = channel.subscribe(values.append)
+        channel.restore("19.2")
+        channel.restore("30")
+        self.assertEqual(values, [19.2])
+        channel.update(SimpleNamespace(sender_id="FF-97-42-12", eep="A5-10-12", decoded={"temperature": 20.0}))
+        self.assertEqual(values, [19.2, 20.0])
+        channel.restore("19.2")
+        remove()
+        channel.update(SimpleNamespace(sender_id="FF-97-42-12", eep="A5-10-12", decoded={"temperature": 24.0}))
+        self.assertEqual(channel.value, 21.0)
+        self.assertEqual(values, [19.2, 20.0])
+
+    def test_futh_explicit_hygrostat_shares_channel_without_changing_keys(self):
+        old = {"id": "FF-97-42-01", "eep": "A5-10-06", "platform": "climate", "device_type": "FUTH55"}
+        hygro = {"id": "FF-97-42-12", "eep": "A5-10-12", "platform": "sensor", "device_type": "FUTH55"}
+        normalized = futh.normalize_futh_devices([old, hygro])
+        self.assertEqual(len(normalized), 2)
+        for original, new in zip((old, hygro), normalized):
+            self.assertEqual(KEY_FUNCTIONS["device_key"](original), KEY_FUNCTIONS["device_key"](new))
+            self.assertEqual(new["futh_temperature_sender_id"], "FF-97-42-12")
+        self.assertEqual(len(futh.normalize_futh_devices(normalized)), 2)
+
 if __name__ == "__main__":
     unittest.main()

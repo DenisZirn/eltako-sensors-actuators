@@ -65,7 +65,7 @@ except Exception:  # pragma: no cover
     def slugify(value):
         return re.sub(r"[^a-z0-9_]+", "_", str(value or "").lower()).strip("_")
 
-from .futh_profiles import is_futh, normalize_futh_devices
+from .futh_profiles import is_futh, normalize_futh_devices, futh_temperature_channel
 from .fsm60b import is_fsm60b_mode4
 from .const import CONF_DEVICES, DOMAIN
 from .bus.eep_a5_09_04 import decode_a5_09_04
@@ -1860,8 +1860,16 @@ class EltakoYamlValueSensor(EltakoYamlEntity, SensorEntity):
         self._last_energy_sample_ts = None
         self._temperature_ema_alpha = 0.25
         self._temperature_ema_value = None
-        self._smooth_temperature = (device_class == SensorDeviceClass.TEMPERATURE and key == "temperature")
+        self._futh_temperature = (
+            futh_temperature_channel(gateway, device)
+            if key == "temperature" and device.get("futh_temperature_sender_id") else None
+        )
+        self._remove_futh_temperature_listener = None
+        self._smooth_temperature = (device_class == SensorDeviceClass.TEMPERATURE and key == "temperature"
+                                    and self._futh_temperature is None)
         self._attr_device_class = device_class
+        if self._futh_temperature is not None:
+            self._attr_suggested_display_precision = 1
         self._attr_native_unit_of_measurement = unit
         if (key == "humidity" and normalize_eep(device.get("eep")) == "A5-10-12"
                 and is_futh(device)):
@@ -1912,6 +1920,14 @@ class EltakoYamlValueSensor(EltakoYamlEntity, SensorEntity):
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         last_state = await self.async_get_last_state()
+        channel = getattr(self, "_futh_temperature", None)
+        if channel is not None:
+            # Only the canonical hygrostat sensor may restore this value.
+            if normalize_eep(self.device_config.get("eep")) == "A5-10-12" and last_state is not None:
+                channel.restore(last_state.state)
+            self._value = channel.value
+            self._remove_futh_temperature_listener = channel.subscribe(self._on_futh_temperature)
+            return
         if last_state is None or last_state.state in {"unknown", "unavailable", ""}:
             return
         value: Any = last_state.state
@@ -1947,7 +1963,20 @@ class EltakoYamlValueSensor(EltakoYamlEntity, SensorEntity):
     def native_value(self):
         return self._value
 
+    def _on_futh_temperature(self, value) -> None:
+        self._value = value
+        if self._futh_temperature.raw_temperature is not None:
+            self._attr_extra_state_attributes["raw_temperature"] = self._futh_temperature.raw_temperature
+            self._attr_extra_state_attributes["temperature_filter"] = "EMA alpha=0.25"
+        self.schedule_update_ha_state()
+
     def _handle_telegram(self, telegram) -> None:
+        channel = getattr(self, "_futh_temperature", None)
+        if channel is not None:
+            # Legacy A5-10-06 temperature aliases, if still registered,
+            # mirror the same A5-10-12 sensor instead of a second value.
+            channel.update(telegram)
+            return
         if str(telegram.sender_id).upper() != str(self.device_config.get("id")).upper():
             return
 
@@ -2204,6 +2233,9 @@ class EltakoYamlValueSensor(EltakoYamlEntity, SensorEntity):
         return round(watts, 1)
 
     async def async_will_remove_from_hass(self) -> None:
+        if getattr(self, "_remove_futh_temperature_listener", None) is not None:
+            self._remove_futh_temperature_listener()
+            self._remove_futh_temperature_listener = None
         if self._remove_listener:
             self._remove_listener()
 
