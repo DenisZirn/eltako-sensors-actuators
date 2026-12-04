@@ -434,10 +434,12 @@ def _remove_obsolete_ftr_frost_binary_entities(hass, entry, devices: list[dict[s
         if not is_ftr_temperature_device(device):
             continue
         for base in {device_key(device), legacy_device_key(device)}:
-            obsolete_unique_ids.add(
-                f"{DOMAIN}_{entry.entry_id}_{base}_Frostschutz"
-                .lower().replace(" ", "_").replace("/", "_")
-            )
+            # Only the device key/suffix is normalized by EltakoYamlEntity.
+            # The HA config entry ID is case-sensitive (typically an ULID).
+            suffix = f"{base}_Frostschutz".lower().replace(" ", "_").replace("/", "_")
+            unique_id = f"{DOMAIN}_{entry.entry_id}_{suffix}"
+            obsolete_unique_ids.add(unique_id)
+            obsolete_unique_ids.add(unique_id.lower())
     for unique_id in sorted(obsolete_unique_ids):
         entity_id = registry.async_get_entity_id("binary_sensor", DOMAIN, unique_id)
         if entity_id is None:

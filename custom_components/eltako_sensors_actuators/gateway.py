@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from .model_identity import device_identity_text, technical_device_type, is_model
+from .model_identity import device_identity_text, technical_device_type, is_model, is_window_contact_profile, is_fbht_temperature_profile
 
 import asyncio
 import logging
@@ -561,19 +561,7 @@ def _is_futh55ed_device(device: Any) -> bool:
 
 
 def _is_ffg7b_device(device: Any) -> bool:
-    if not isinstance(device, dict):
-        return False
-    raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    explicit = _device_raw_option(device, "ffg7b_three_state")
-    if isinstance(explicit, str):
-        explicit = explicit.strip().lower() in {"1", "true", "yes", "on", "ja"}
-    if explicit is not None:
-        return bool(explicit)
-    text = " ".join(
-        str(value or "")
-        for value in (device_identity_text(device),)
-    ).upper()
-    return "FFG7B" in text
+    return is_window_contact_profile(device)
 
 
 def _is_fks_sv_device(device: Any) -> bool:
@@ -674,19 +662,7 @@ def _effective_gateway_type(
 
 
 def _is_fbht_device_config(device: dict[str, Any] | None) -> bool:
-    """Identify FBHT55ESB without confusing it with the FBH55ESB variant."""
-    if not isinstance(device, dict):
-        return False
-    raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    explicit = device.get("fbht_temperature")
-    if explicit is None:
-        explicit = raw.get("fbht_temperature")
-    if isinstance(explicit, str):
-        explicit = explicit.strip().lower() in {"1", "true", "yes", "on", "ja"}
-    if explicit is not None:
-        technical = technical_device_type(device)
-        return bool(explicit) and (not technical or "FBHT" in technical)
-    return is_model(device, "FBHT")
+    return is_fbht_temperature_profile(device)
 
 
 class EltakoGateway:

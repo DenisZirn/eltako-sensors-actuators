@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from .model_identity import device_identity_text, technical_device_type, is_model
+from .model_identity import device_identity_text, technical_device_type, is_model, is_fbht_temperature_profile, has_ftkb_battery_profile
 
 import logging
 from datetime import datetime
@@ -65,7 +65,7 @@ except Exception:  # pragma: no cover
     def slugify(value):
         return re.sub(r"[^a-z0-9_]+", "_", str(value or "").lower()).strip("_")
 
-from .futh_profiles import is_futh, normalize_futh_devices
+from .futh_profiles import is_futh, normalize_futh_devices, futh_temperature_channel
 from .fsm60b import is_fsm60b_mode4
 from .const import CONF_DEVICES, DOMAIN
 from .bus.eep_a5_09_04 import decode_a5_09_04
@@ -152,33 +152,7 @@ _SENSOR_TRANSLATION_KEYS = {
 }
 
 def _is_fbht_device(device: dict[str, Any]) -> bool:
-    """Return True only for the temperature-capable FBHT variant of A5-08-01.
-
-    FBH55/FBH55ESB has no temperature channel. FBHT55/FBHT55ESB does.
-    The model name is authoritative because older EEDTOY YAML could contain
-    fbht_temperature=true for both variants.
-    """
-    if not isinstance(device, dict):
-        return False
-
-    raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    name_text = device_identity_text(device)
-
-    if "FBHT" in name_text:
-        return True
-    if "FBH55" in name_text or "FBH55ESB" in name_text:
-        return False
-
-    explicit = device.get("fbht_temperature")
-    if explicit is None:
-        explicit = raw.get("fbht_temperature")
-    if isinstance(explicit, str):
-        explicit = explicit.strip().lower() in {"1", "true", "yes", "on", "ja"}
-    if explicit is not None:
-        technical = technical_device_type(device)
-        return bool(explicit) and (not technical or "FBHT" in technical)
-    return False
-
+    return is_fbht_temperature_profile(device)
 
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
@@ -265,7 +239,22 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
         if is_futh(device) and eep in {"A5-10-06", "A5-10-12"}:
             if eep == "A5-10-12" and platform == "sensor":
                 entities.extend(_futh55ed_hygrostat_entities(gateway, device))
-            # A5-10-06 is exclusively represented by its Climate entity.
+            elif eep == "A5-10-06":
+                # Keep v0.1.169 sensor identities for existing installations.
+                # New climate-only installations need not duplicate measurements.
+                candidates = _a5_10_06_entities(gateway, device)
+                registry = er.async_get(hass)
+                for candidate in candidates:
+                    existing_id = registry.async_get_entity_id("sensor", DOMAIN, candidate.unique_id)
+                    existing = registry.async_get(existing_id) if existing_id else None
+                    if platform == "sensor" or (
+                        existing is not None and existing.config_entry_id == entry.entry_id
+                        and existing.platform == DOMAIN
+                    ) or getattr(candidate, "key", None) == "last_seen":
+                        entities.append(candidate)
+                    else:
+                        # Constructors register a listener even for candidates not added.
+                        await candidate.async_will_remove_from_hass()
             continue
 
         if _is_futh55ed_device(device):
@@ -385,6 +374,7 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
     _migrate_a5_12_01_registry_entities(hass, entry, devices)
     _migrate_flgtf_entity_ids(hass, entry, devices)
     _remove_legacy_fsm60b_battery_percentage_entities(hass, entry, devices)
+    _remove_v170_window_raw_entities(hass, entry, devices)
 
     _LOGGER.info(
         "ELTAKO sensor setup entry=%s imported_devices=%s sensor_entities=%s",
@@ -991,8 +981,13 @@ def _remove_obsolete_d5_battery_entities(hass, entry, devices: list[dict[str, An
         # from D5-00-01 to F6-10-00.  FTKE does not send battery voltage.
         if eep not in ("D5-00-01", "F6-10-00"):
             continue
-        if eep == "D5-00-01" and _d5_00_01_has_battery_voltage(device):
-            continue
+        if eep == "D5-00-01":
+            # FTK is a shared historical profile. Missing subtype evidence
+            # is not sufficient justification to delete a registry entry.
+            if _d5_00_01_has_battery_voltage(device):
+                continue
+            if "FTKE" not in technical_device_type(device):
+                continue
         obsolete_unique_ids.add(f"{DOMAIN}_{entry.entry_id}_{device_key(device)}_batteriespannung")
         # The previous wrong FTKE export used the same device address/name but
         # D5-00-01 in the unique_id.  Add that legacy key explicitly.
@@ -1292,15 +1287,7 @@ def _ffg7b_entities(gateway, device: dict[str, Any]) -> list[SensorEntity]:
 
 
 def _d5_00_01_has_battery_voltage(device: dict[str, Any]) -> bool:
-    """Return true only for D5 devices that actually send battery voltage.
-
-    FTKB sends an additional 4BS voltage telegram with the same ID.  FTKE does
-    not have a battery voltage value, so creating a battery entity there is
-    misleading and remains permanently unknown.
-    """
-    raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    haystack = device_identity_text(device)
-    return "FTKB" in haystack and "FTKE" not in haystack
+    return has_ftkb_battery_profile(device)
 
 
 def _d5_00_01_entities(gateway, device: dict[str, Any]) -> list[SensorEntity]:
@@ -1873,8 +1860,16 @@ class EltakoYamlValueSensor(EltakoYamlEntity, SensorEntity):
         self._last_energy_sample_ts = None
         self._temperature_ema_alpha = 0.25
         self._temperature_ema_value = None
-        self._smooth_temperature = (device_class == SensorDeviceClass.TEMPERATURE and key == "temperature")
+        self._futh_temperature = (
+            futh_temperature_channel(gateway, device)
+            if key == "temperature" and device.get("futh_temperature_sender_id") else None
+        )
+        self._remove_futh_temperature_listener = None
+        self._smooth_temperature = (device_class == SensorDeviceClass.TEMPERATURE and key == "temperature"
+                                    and self._futh_temperature is None)
         self._attr_device_class = device_class
+        if self._futh_temperature is not None:
+            self._attr_suggested_display_precision = 1
         self._attr_native_unit_of_measurement = unit
         if (key == "humidity" and normalize_eep(device.get("eep")) == "A5-10-12"
                 and is_futh(device)):
@@ -1925,6 +1920,14 @@ class EltakoYamlValueSensor(EltakoYamlEntity, SensorEntity):
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         last_state = await self.async_get_last_state()
+        channel = getattr(self, "_futh_temperature", None)
+        if channel is not None:
+            # Only the canonical hygrostat sensor may restore this value.
+            if normalize_eep(self.device_config.get("eep")) == "A5-10-12" and last_state is not None:
+                channel.restore(last_state.state)
+            self._value = channel.value
+            self._remove_futh_temperature_listener = channel.subscribe(self._on_futh_temperature)
+            return
         if last_state is None or last_state.state in {"unknown", "unavailable", ""}:
             return
         value: Any = last_state.state
@@ -1960,7 +1963,20 @@ class EltakoYamlValueSensor(EltakoYamlEntity, SensorEntity):
     def native_value(self):
         return self._value
 
+    def _on_futh_temperature(self, value) -> None:
+        self._value = value
+        if self._futh_temperature.raw_temperature is not None:
+            self._attr_extra_state_attributes["raw_temperature"] = self._futh_temperature.raw_temperature
+            self._attr_extra_state_attributes["temperature_filter"] = "EMA alpha=0.25"
+        self.schedule_update_ha_state()
+
     def _handle_telegram(self, telegram) -> None:
+        channel = getattr(self, "_futh_temperature", None)
+        if channel is not None:
+            # Legacy A5-10-06 temperature aliases, if still registered,
+            # mirror the same A5-10-12 sensor instead of a second value.
+            channel.update(telegram)
+            return
         if str(telegram.sender_id).upper() != str(self.device_config.get("id")).upper():
             return
 
@@ -2217,6 +2233,9 @@ class EltakoYamlValueSensor(EltakoYamlEntity, SensorEntity):
         return round(watts, 1)
 
     async def async_will_remove_from_hass(self) -> None:
+        if getattr(self, "_remove_futh_temperature_listener", None) is not None:
+            self._remove_futh_temperature_listener()
+            self._remove_futh_temperature_listener = None
         if self._remove_listener:
             self._remove_listener()
 
@@ -2369,3 +2388,22 @@ class EltakoValueSensor(EltakoBaseEntity, SensorEntity):
     async def async_will_remove_from_hass(self) -> None:
         if self._remove_listener:
             self._remove_listener()
+
+
+def _remove_v170_window_raw_entities(hass, entry, devices) -> None:
+    """Remove only the unsuffixed v170 raw sensor of a restored window profile."""
+    registry = er.async_get(hass)
+    for device in devices:
+        if not isinstance(device, dict) or not _is_ffg7b_device(device):
+            continue
+        if normalize_platform(device.get("platform")) != "sensor":
+            continue
+        # Never touch other integrations or ambiguous duplicate diagnostic IDs.
+        original = registry.async_get_entity_id(
+            "sensor", DOMAIN, _yaml_entity_unique_id(entry.entry_id, device, "Fensterzustand")
+        )
+        original_entry = registry.async_get(original) if original else None
+        if original_entry is None or original_entry.config_entry_id != entry.entry_id or original_entry.platform != DOMAIN:
+            continue
+        raw_uid = f"{DOMAIN}_{entry.entry_id}_{device_key(device)}"
+        _remove_owned_legacy_sensor_entities(registry, entry, {raw_uid}, "v0.1.170 window raw fallback")

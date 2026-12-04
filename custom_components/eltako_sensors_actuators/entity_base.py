@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from .model_identity import device_identity_text, technical_device_type, is_model
+from .model_identity import device_identity_text, technical_device_type, is_model, is_window_contact_profile
 
 from typing import Any
 import re
@@ -39,7 +39,7 @@ def legacy_device_key(device: dict[str, Any]) -> str:
     gateway = device.get("gateway") if isinstance(device.get("gateway"), dict) else {}
     gateway_id = gateway.get("id") or gateway.get("device_type") or "gateway"
     return (
-        f"{gateway_id}_{normalize_platform(device.get('platform'))}_{device.get('id')}_{device.get('eep')}"
+        f"{gateway_id}_{normalize_platform(device.get('platform'))}_{device.get('_registry_original_id') or device.get('id')}_{device.get('eep')}"
         .lower()
         .replace(" ", "_")
         .replace("/", "_")
@@ -61,7 +61,7 @@ def device_key(device: dict[str, Any]) -> str:
 
     parts = [
         normalize_platform(device.get("platform")) or "entity",
-        _sanitize_unique_part(str(device.get("id") or device.get("sender_id") or "unknown").upper()),
+        _sanitize_unique_part(str(device.get("_registry_original_id") or device.get("id") or device.get("sender_id") or "unknown").upper()),
         _sanitize_unique_part(normalize_eep(device.get("eep")) or "no_eep"),
     ]
     # Only add true channel/input discriminators. These distinguish multiple
@@ -344,26 +344,8 @@ def _is_futh55ed_device(device: dict[str, Any]) -> bool:
 
 
 def _is_ffg7b_device(device: dict[str, Any]) -> bool:
-    """Return True for the three-state ELTAKO FFG7B window handle.
-
-    New EEDTOY exports carry the explicit ``ffg7b_three_state`` flag.  Name
-    matching keeps manually written and older YAML files compatible.
-    """
-    if not isinstance(device, dict):
-        return False
-    eep = normalize_eep(device.get("eep"))
-    if eep not in ("A5-14-09", "F6-10-00"):
-        return False
-    raw = device.get("raw") if isinstance(device.get("raw"), dict) else {}
-    explicit = device.get("ffg7b_three_state")
-    if explicit is None:
-        explicit = raw.get("ffg7b_three_state")
-    if isinstance(explicit, str):
-        explicit = explicit.strip().lower() in {"1", "true", "yes", "on", "ja"}
-    if explicit is not None:
-        model = technical_device_type(device)
-        return bool(explicit) and (not model or "FFG7B" in model)
-    return is_model(device, "FFG7B")
+    """Use the same historical window-contact profile as the receiver."""
+    return is_window_contact_profile(device)
 
 
 class EltakoGatewayEntity(Entity):
@@ -406,7 +388,7 @@ class EltakoBaseEntity(RestoreEntity):
     def device_info(self) -> DeviceInfo:
         if self.device_config:
             gateway_info = self.device_config.get("gateway") if isinstance(self.device_config.get("gateway"), dict) else {}
-            device_id = str(self.device_config.get("id") or self.sender_id).upper()
+            device_id = str(self.device_config.get("_registry_original_id") or self.device_config.get("id") or self.sender_id).upper()
             name = str(self.device_config.get("name") or f"ELTAKO {device_id}")
             eep = self.device_config.get("eep")
             raw = self.device_config.get("raw") if isinstance(self.device_config.get("raw"), dict) else {}
