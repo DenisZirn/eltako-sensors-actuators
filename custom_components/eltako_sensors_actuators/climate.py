@@ -1091,14 +1091,14 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
             # not an FHK actuator operating-mode command.
             self.schedule_update_ha_state()
             return
-        neutral_f64_sensor_data = (
-            self._a5_10_06_controller_profile() == "series14_f64"
+        neutral_series14_sensor_data = (
+            (self._is_fhk14 or self._a5_10_06_controller_profile() == "series14_f64")
             and decoded.get("org") in ("0x07", 0x07)
             and decoded.get("heater_mode_code") == 0x00
         )
-        # DB3=00 is unused in F64 room-sensor data. Its generic decoder
-        # default cannot confirm that the actuator has left OFF mode.
-        if "hvac_mode" in telegram.decoded and not neutral_f64_sensor_data:
+        # DB3=00 does not report an operating mode. This also occurs in
+        # native FHK/F4HK actuator replies after an RPS OFF command.
+        if "hvac_mode" in telegram.decoded and not neutral_series14_sensor_data:
             mode = str(telegram.decoded["hvac_mode"]).lower()
             self._attr_hvac_mode = HVACMode.HEAT if mode == "heat" else HVACMode.OFF
         heater_mode = telegram.decoded.get("heater_mode")
@@ -1110,7 +1110,7 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
                 "reduced": "setback",
                 "frost_protection": "off",
             }.get(heating_mode)
-        if heater_mode in {"normal", "night_setback", "setback", "off"}:
+        if not neutral_series14_sensor_data and heater_mode in {"normal", "night_setback", "setback", "off"}:
             self._fhk_heater_mode = str(heater_mode)
             self._attr_hvac_mode = HVACMode.OFF if heater_mode == "off" else HVACMode.HEAT
             self._attr_preset_mode = {
@@ -1596,3 +1596,4 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
             self._remove_temperature_options_listener = None
         if self._remove_listener:
             self._remove_listener()
+

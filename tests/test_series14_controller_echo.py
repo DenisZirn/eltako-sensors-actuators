@@ -92,6 +92,21 @@ def _state(entity):
 
 
 class Series14ControllerEchoTests(unittest.TestCase):
+    def test_native_fhk_neutral_temperature_data_never_overwrites_off(self):
+        for model in ("FHK14", "F4HK14"):
+            with self.subTest(model=model):
+                entity, _, _ = _entity(model, source="native", native=20.1, target=19.3)
+                entity._attr_hvac_mode = "off"
+                entity._fhk_heater_mode = "off"
+                telegram = _telegram(entity, "00-00-82-0F", physical=True)
+                # Direct decoder path, independent of gateway normalization.
+                self.assertEqual(telegram.decoded["hvac_mode"], "heat")
+                entity._handle_telegram(telegram)
+                self.assertEqual(entity._attr_hvac_mode, "off")
+                self.assertEqual(entity._fhk_heater_mode, "off")
+                self.assertEqual(entity._target_temperature, 19.3)
+                self.assertEqual(entity._current_temperature, 19.6)
+
     def test_external_user_telegram_does_not_round_trip_the_requested_setpoint(self):
         data = eep10.encode_a5_10_06_room_control_data(
             target_temperature=25.0, current_temperature=21.6,
@@ -185,3 +200,4 @@ class Series14ControllerEchoPushTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
