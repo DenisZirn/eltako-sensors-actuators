@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .localization import display_label, is_german
+
 import logging
 import re
 from pathlib import Path
@@ -49,6 +51,7 @@ from .room_temperature import (
     set_room_temperature_override,
     temperature_to_celsius,
 )
+from .fhk_climate import is_fhk14_climate, resolve_fhk_climate_mode, set_fhk_climate_mode
 from .yaml_config import EltakoYamlError, list_eedtoy_yaml_gateways, parse_eedtoy_yaml
 
 _LOGGER = logging.getLogger(__name__)
@@ -449,7 +452,7 @@ class EltakoSensorsActuatorsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN)
         errors: dict[str, str] = {}
         serial_ports = await self.hass.async_add_executor_job(_list_serial_ports)
         port_choices = {port: meta["label"] for port, meta in serial_ports.items()}
-        port_choices[MANUAL_PORT] = "Manuell eingeben / Netzwerkpfad"
+        port_choices[MANUAL_PORT] = display_label(self.hass, "Manuell eingeben / Netzwerkpfad")
         default_port = next(iter(serial_ports), MANUAL_PORT)
 
         if user_input is not None:
@@ -540,6 +543,7 @@ class EltakoSensorsActuatorsOptionsFlow(config_entries.OptionsFlow):
         self._pending_room_temperature_device_id: str | None = None
         self._room_temperature_menu_targets: dict[str, str] = {}
         self._room_temperature_menu_page = 0
+        self._pending_fhk_climate_device_id: str | None = None
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         # Repair the transient "__back__" marker that an earlier v0.1.164 test
@@ -552,18 +556,21 @@ class EltakoSensorsActuatorsOptionsFlow(config_entries.OptionsFlow):
                 options=repaired_options,
             )
 
-        # Keep the same native clickable Home Assistant menu UI as the YAML
-        # import sub-menu. A new step ID avoids stale frontend translations
-        # cached for the former radio-button form at options.step.init.
+        # Keep explicit localized labels so stale frontend translations cannot
+        # leave the native HA menu blank.
+        language = str(getattr(getattr(self.hass, "config", None), "language", "de") or "de").lower()
+        is_de = language.startswith("de")
         return self.async_show_menu(
             step_id="main_menu",
-            # Native HA menu, with explicit localized labels so the four
-            # entries never render blank when step translations are stale.
             menu_options={
-                "connection": "Gateway / seriellen Anschluss ändern",
-                "yaml": "EEDTOY YAML importieren oder ersetzen",
-                "room_temperature_assignment": "Raumtemperatursensor zuweisen",
-                "diagnostics": "Funk / Bus Diagnose",
+                "connection": "Gateway / seriellen Anschluss ändern" if is_de else "Change gateway / serial connection",
+                "yaml": "EEDTOY YAML importieren oder ersetzen" if is_de else "Import or replace EEDTOY YAML",
+                "room_temperature_assignment": "Raumtemperatursensor zuweisen" if is_de else "Assign room temperature sensor",
+                "fhk_climate_configuration": (
+                    "FHK14 / F4HK14 – Modus umstellen (HK, H, K)" if is_de
+                    else "FHK14 / F4HK14 – Change mode (HK, H, K)"
+                ),
+                "diagnostics": "Funk / Bus Diagnose" if is_de else "Radio / bus diagnostics",
             },
         )
 
@@ -575,6 +582,67 @@ class EltakoSensorsActuatorsOptionsFlow(config_entries.OptionsFlow):
         with "doesn't support step main_menu".
         """
         return await self.async_step_init(user_input)
+
+    def _fhk_climate_devices(self) -> dict[str, dict[str, Any]]:
+        devices = self._current_data().get(CONF_DEVICES) or []
+        return {
+            key: device
+            for device in devices
+            if is_fhk14_climate(device)
+            and (key := normalize_enocean_id(device.get("id"))) is not None
+        }
+
+    async def async_step_fhk_climate_configuration(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        devices = self._fhk_climate_devices()
+        if not devices:
+            return self.async_abort(reason="no_fhk_climate_devices")
+        errors = {}
+        if user_input is not None:
+            key = user_input.get("fhk_climate_device")
+            if key in devices:
+                self._pending_fhk_climate_device_id = key
+                return await self.async_step_fhk_climate_direction()
+            errors["base"] = "invalid_fhk_climate_device"
+        labels = {key: f"{d.get('name') or d.get('device_type') or 'FHK'} ({key})"
+                  for key, d in devices.items()}
+        return self.async_show_form(
+            step_id="fhk_climate_configuration",
+            data_schema=vol.Schema({vol.Required("fhk_climate_device"): vol.In(labels)}),
+            errors=errors,
+        )
+
+    async def async_step_fhk_climate_direction(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        device = self._fhk_climate_devices().get(self._pending_fhk_climate_device_id)
+        if device is None:
+            return await self.async_step_fhk_climate_configuration()
+        language = str(getattr(self.hass.config, "language", "")).lower()
+        labels = (
+            {"heat": "H – Heizen", "cool": "K – Kühlen", "heat_cool": "HK – Heizen und Kühlen"}
+            if language.startswith("de") else
+            {"heat": "H – Heating", "cool": "K – Cooling", "heat_cool": "HK – Heating and cooling"}
+        )
+        errors = {}
+        if user_input is not None:
+            mode = user_input.get("fhk_climate_mode")
+            if mode in labels:
+                options = set_fhk_climate_mode(device, self.config_entry.options, mode)
+                options[CONF_RELOAD_AFTER_SAVE] = True
+                return self.async_create_entry(title="", data=options)
+            errors["base"] = "invalid_fhk_climate_mode"
+        return self.async_show_form(
+            step_id="fhk_climate_direction",
+            data_schema=vol.Schema({
+                vol.Required("fhk_climate_mode", default=resolve_fhk_climate_mode(
+                    device, self.config_entry.options
+                )): vol.In(labels)
+            }),
+            description_placeholders={"device": str(device.get("name") or device.get("id"))},
+            errors=errors,
+        )
 
     def _current_data(self) -> dict[str, Any]:
         options = dict(self.config_entry.options)
@@ -588,15 +656,20 @@ class EltakoSensorsActuatorsOptionsFlow(config_entries.OptionsFlow):
         return current_options
 
     def _notify_saved(self, device_count: int, gateway_label: str | None = None) -> None:
-        gateway_line = f"\n\nAusgewaehlter Gateway-Block: {gateway_label}" if gateway_label else ""
-        suffix = "Geraet" if device_count == 1 else "Geraete"
+        german = is_german(self.hass)
+        gateway_label = display_label(self.hass, gateway_label) if gateway_label else None
+        gateway_line = ("\n\n" + ("Ausgewählter Gateway-Block: " if german else "Selected gateway block: ") + gateway_label) if gateway_label else ""
+        suffix = ("Gerät" if device_count == 1 else "Geräte") if german else ("device" if device_count == 1 else "devices")
+        message = (
+            f"EEDTOY YAML wurde gespeichert. Importiert: {device_count} {suffix}.{gateway_line}\n\n"
+            "Die Integration wird jetzt automatisch neu geladen; neue oder geänderte Entitäten erscheinen direkt."
+        ) if german else (
+            f"EEDTOY YAML saved. Imported: {device_count} {suffix}.{gateway_line}\n\n"
+            "The integration will now reload automatically; new or modified entities will appear immediately."
+        )
         persistent_notification.async_create(
             self.hass,
-            (
-                f"EEDTOY YAML wurde gespeichert. Importiert: {device_count} {suffix}."
-                f"{gateway_line}\n\n"
-                "Die Integration wird jetzt automatisch neu geladen; neue oder geaenderte Entities erscheinen direkt."
-            ),
+            message,
             title="ELTAKO Sensors & Actuators",
             notification_id=f"{DOMAIN}_yaml_saved_{self.config_entry.entry_id}",
         )
@@ -1084,7 +1157,7 @@ class EltakoSensorsActuatorsOptionsFlow(config_entries.OptionsFlow):
 
         self._pending_yaml_text = normalized_text
         self._pending_yaml_path = yaml_path
-        self._pending_gateway_choices = _gateway_choice_map(gateways)
+        self._pending_gateway_choices = {key: display_label(self.hass, label) for key, label in _gateway_choice_map(gateways).items()}
         return await self.async_step_yaml_gateway(), errors
 
     async def async_step_yaml(self, user_input: dict[str, Any] | None = None) -> FlowResult:

@@ -2,7 +2,7 @@
 
 [← Dokumentationsübersicht](README.md)
 
-Diese Übersicht beschreibt die unterstützten Gerätetypen der Integration **v0.1.169**. Die verfügbare Home-Assistant-Plattform und die Funktionen hängen vom ausgewählten EEP, der Betriebsart und der Konfiguration des Geräts ab.
+Diese Übersicht beschreibt die unterstützten Gerätetypen der Integration **v0.1.172**. Die verfügbare Home-Assistant-Plattform und die Funktionen hängen vom ausgewählten EEP, der Betriebsart und der Konfiguration des Geräts ab.
 
 | Home-Assistant-Plattform | Typische Geräte und Funktionen |
 | --- | --- |
@@ -24,7 +24,7 @@ Diese Übersicht beschreibt die unterstützten Gerätetypen der Integration **v0
 - **FMS14:** zwei separate Kanäle; Steuerung über `A5-38-08`.
 - **FRGBW71L:** RGBW-Steuerung unterstützt.
 - **FRGBW14:** RGBW-Steuerung unterstützt; Farbwechsel und Kanalrückmeldungen behalten die eingestellte Helligkeit bei.
-- **FHK14 / F4HK14:** Steuerung als Climate-Entität einschließlich externer Raumtemperaturquelle.
+- **FHK14 / F4HK14:** Steuerung als Climate-Entität mit Heizen/Kühlen (HK, Standard), H oder K und externer Raumtemperaturquelle.
 - **FKS-SV / FKS-B:** bidirektionale Kommunikation; die Übertragung erfolgt im Empfangsfenster des batteriebetriebenen Stellantriebs.
 - **FAE14SSR:** **noch im Test**.
 - **FHK61:** Temperatursteuerung im getesteten Aufbau bestätigt, solange **keine Betriebsart eingelernt ist**. Die Betriebsart beim FHK61 vorerst nicht einlernen; diese Funktion wird separat weiter geprüft.

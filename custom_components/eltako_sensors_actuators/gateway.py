@@ -2113,6 +2113,16 @@ def _normalize_device_specific_decoded(device: dict[str, Any], decoded: dict[str
     name = device_identity_text(device)
     eep = str(device.get("eep") or "").upper()
 
+    if (
+        eep == "A5-10-06"
+        and ("FHK14" in name or "F4HK14" in name or " FHK " in f" {name} ")
+        and decoded.get("org") in ("0x07", 0x07)
+        and decoded.get("heater_mode_code") == 0x00
+    ):
+        # A neutral room-temperature telegram does not signal heating mode.
+        # Keep the raw mode byte and temperatures for diagnosis.
+        decoded.pop("hvac_mode", None)
+
     if is_fsm60b_mode3(device):
         normalize_fsm60b_mode3(decoded)
         return
@@ -3122,3 +3132,4 @@ def _infer_gateway_from_path(normalized_port: str) -> str:
         return GATEWAY_TYPE_AUTO
 
     return GATEWAY_TYPE_AUTO
+

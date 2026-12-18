@@ -19,14 +19,14 @@
 
 **Unabhängige Home-Assistant-Integration für kompatible ELTAKO-EnOcean-Sensoren und -Aktoren.** Lokale Kommunikation über **FAM-USB** (Funk) und **FGW14-USB / FAM14** (Serie-14-Bus), ohne Cloud-Zwang.
 
-**Version:** v0.1.171 · **Home Assistant:** 2026.11.0+ · **Lizenz:** [MIT](LICENSE) · **Sprachen:** Deutsch und Englisch
+**Version:** v0.1.172 · **Home Assistant:** 2026.11.0+ · **Lizenz:** [MIT](LICENSE) · **Sprachen:** Deutsch und Englisch
 
 > Dieses Community-Projekt ist keine offizielle ELTAKO-Integration und wird nicht von ELTAKO herausgegeben oder unterstützt.
 
 ## Schnellstart
 
 1. **Gateway anschließen:** FAM-USB oder FGW14-USB verbinden und möglichst den stabilen `/dev/serial/by-id/`-Port auswählen.
-2. **Integration installieren:** Im Home Assistant Marketplace (HACS) nach **ELTAKO Sensors & Actuators** suchen oder direkt über den [Marketplace-Link](https://my.home-assistant.io/redirect/marketplace_repository/?owner=DenisZirn&repository=eltako-sensors-actuators&category=integration) öffnen. Alternativ das [manuelle Installationspaket](https://github.com/DenisZirn/eltako-sensors-actuators/releases/download/v0.1.171/eltako_sensors_actuators_v0.1.171.zip) verwenden.
+2. **Integration installieren:** Im Home Assistant Marketplace (HACS) nach **ELTAKO Sensors & Actuators** suchen oder direkt über den [Marketplace-Link](https://my.home-assistant.io/redirect/marketplace_repository/?owner=DenisZirn&repository=eltako-sensors-actuators&category=integration) öffnen. Alternativ das [manuelle Installationspaket](https://github.com/DenisZirn/eltako-sensors-actuators/releases/download/v0.1.172/eltako_sensors_actuators_v0.1.172.zip) verwenden.
 3. **Home Assistant neu starten** und unter **Einstellungen → Geräte & Dienste** die Integration hinzufügen.
 4. **YAML mit [EEDTOY](https://github.com/DenisZirn/eedtoy)** erstellen und unter **Konfigurieren → EEDTOY YAML importieren oder ersetzen** einlesen. Für aktuelle Geräteprofile wird **EEDTOY 1.1.01 oder neuer** empfohlen.
 5. Entitäten und bei Bedarf die **Funk-/Bus-Diagnose** prüfen.
@@ -65,16 +65,16 @@ Die Konfiguration wird über den Integrationsdialog importiert und **nicht in `c
 - Integrierte **Funk-/Bus-Diagnose** zur Analyse empfangener und gesendeter Telegramme.
 - Deutsche und englische Oberflächentexte.
 
-## Neu in v0.1.171
+## Neu in v0.1.172
 
-- **Sensoren:** Verbesserte Kompatibilität mit älteren EEDTOY-Projekten.
-- **FUTH:** Gemeinsame Isttemperatur für Regler und Temperatursensor.
-- **FTR:** Bereinigung veralteter Frostschutzentitäten.
-- **Updates:** Verbesserter Schutz bestehender Entity-IDs.
+- **FHK14 / F4HK14:** Heizen und Kühlen; HK als Standard, H/K je Kanal konfigurierbar.
+- **Klimaanzeige:** Aus bleibt auch nach Temperatur-Rückmeldungen erhalten.
+- **Deutsch und Englisch:** Überarbeitete Menüs, Entitätsbeschriftungen und Funk-/Bus-Diagnose.
+- **Updates:** Bestehende Entity-IDs und technische Zustandswerte bleiben erhalten.
 
 **Hinweis zum FHK61:** Bitte weiterhin keine Betriebsart einlernen.
 
-[Alle Hinweise zu v0.1.171](RELEASE_NOTES_v0.1.171.md)
+[Alle Hinweise zu v0.1.172](RELEASE_NOTES_v0.1.172.md)
 
 **Bekannte Einschränkungen:** Die Unterstützung einzelner Geräte und Funktionen hängt von der verwendeten Hardware, dem EEP und der Gerätekonfiguration ab. Siehe [Gerätekatalog](docs/devices.md).
 

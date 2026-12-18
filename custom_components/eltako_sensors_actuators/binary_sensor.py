@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .localization import display_label
+
 from .model_identity import device_identity_text
 
 import asyncio
@@ -729,7 +731,7 @@ class EltakoYamlBinarySensor(EltakoYamlEntity, BinarySensorEntity):
         # not loaded after replacing an offline integration build.
         if _is_futh55ed_device(device) and normalize_eep(device.get("eep")) in {"A5-10-06", "A5-10-12"}:
             if suffix in {"Frostschutz", "Heizanforderung", "Sommerbetrieb"}:
-                self._attr_name = suffix
+                self._attr_name = display_label(gateway, suffix)
                 self._attr_translation_key = None
         self._inverted = bool(inverted)
         self._state = None

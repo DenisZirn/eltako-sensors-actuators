@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .localization import localized_error
+
 import asyncio
 import logging
 import time
@@ -343,7 +345,7 @@ class EltakoCover(EltakoYamlEntity, CoverEntity):
         try:
             target_position = max(0, min(100, int(round(float(target)))))
         except (TypeError, ValueError) as err:
-            raise HomeAssistantError("Ungültige Rollladenposition") from err
+            raise HomeAssistantError(localized_error(self.gateway, "Ungültige Rollladenposition")) from err
         await self._start_home_assistant_movement(target_position)
 
     async def _start_home_assistant_movement(self, target_position: int) -> None:
@@ -537,9 +539,9 @@ class EltakoCover(EltakoYamlEntity, CoverEntity):
             detail = getattr(self.gateway, "last_send_error", None)
             suffix = f" Technischer Fehler: {detail}" if detail else ""
             raise HomeAssistantError(
-                "ELTAKO-Telegramm konnte nicht gesendet werden. Prüfe Gateway-Port, "
+                localized_error(self.gateway, "ELTAKO-Telegramm konnte nicht gesendet werden. Prüfe Gateway-Port, "
                 "sender.id/sender.eep im YAML und ob der Aktor die Sender-ID angelernt hat."
-                + suffix
+                + suffix)
             )
 
     async def async_will_remove_from_hass(self) -> None:

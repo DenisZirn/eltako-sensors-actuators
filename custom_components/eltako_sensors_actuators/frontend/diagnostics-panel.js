@@ -1,3 +1,38 @@
+// Only UI strings are localized. Raw telegram data, event keys and filters
+// retain their original protocol values for reproducible support diagnostics.
+const ELTAKO_DIAGNOSTICS_TEXT = {
+  de: {
+    title: "Funk / Bus Diagnose", live: "Live-Aktualisierung",
+    search: "Gerät, ID, EEP, Frame oder Fehler suchen",
+    level: "Meldungsstufe", allLevels: "Alle Stufen", warning: "Warnung", error: "Fehler",
+    allGateways: "Alle Gateways", refreshRate: "Aktualisierungsrate",
+    secondHalf: "0,5 Sekunden", secondOne: "1 Sekunde", secondsTwo: "2 Sekunden",
+    secondsFive: "5 Sekunden", secondsTen: "10 Sekunden",
+    refresh: "Aktualisieren", copy: "Diagnose kopieren", clear: "Puffer leeren",
+    time: "Zeit", tableLevel: "Stufe", event: "Ereignis", details: "Details",
+    empty: "Keine passenden Diagnoseeinträge vorhanden.",
+    created: "Erstellt", entries: "Einträge", entrySummary: "Einträgen", of: "von", all: "alle",
+    buffer: "Ringpuffer: max. 1000", update: "Aktualisierung",
+    confirmClear: "ELTAKO-Diagnosepuffer wirklich leeren?",
+    copied: "Kopiert ✓", copyError: "Diagnose konnte nicht kopiert werden",
+  },
+  en: {
+    title: "Radio / bus diagnostics", live: "Live updates",
+    search: "Search device, ID, EEP, frame or error",
+    level: "Log level", allLevels: "All levels", warning: "Warning", error: "Error",
+    allGateways: "All gateways", refreshRate: "Refresh rate",
+    secondHalf: "0.5 seconds", secondOne: "1 second", secondsTwo: "2 seconds",
+    secondsFive: "5 seconds", secondsTen: "10 seconds",
+    refresh: "Refresh", copy: "Copy diagnostics", clear: "Clear buffer",
+    time: "Time", tableLevel: "Level", event: "Event", details: "Details",
+    empty: "No matching diagnostic entries.",
+    created: "Created", entries: "Entries", entrySummary: "entries", of: "of", all: "all",
+    buffer: "Ring buffer: max. 1000", update: "Refresh",
+    confirmClear: "Clear the ELTAKO diagnostics buffer?",
+    copied: "Copied ✓", copyError: "Could not copy diagnostics",
+  },
+};
+
 class EltakoDiagnosticsPanel extends HTMLElement {
   constructor() {
     super();
@@ -9,16 +44,27 @@ class EltakoDiagnosticsPanel extends HTMLElement {
     this._level = "";
     this._error = "";
     this._rendered = false;
+    this._language = "en";
     this._refreshMs = Number(localStorage.getItem("eltakoDiagnosticsRefreshMs") || 2000);
   }
 
   set hass(value) {
     this._hass = value;
+    const language = String(value?.locale?.language || value?.language || "en")
+      .toLowerCase().startsWith("de") ? "de" : "en";
+    if (language !== this._language) {
+      this._language = language;
+      this._rendered = false;
+      this._renderShell();
+      this._updateView();
+    }
     if (!this._timer) {
       this._load();
       this._restartTimer();
     }
   }
+
+  get _text() { return ELTAKO_DIAGNOSTICS_TEXT[this._language]; }
 
   _restartTimer() {
     if (this._timer) window.clearInterval(this._timer);
@@ -53,7 +99,7 @@ class EltakoDiagnosticsPanel extends HTMLElement {
   }
 
   async _clear() {
-    if (!this._hass || !confirm("ELTAKO-Diagnosepuffer wirklich leeren?")) return;
+    if (!this._hass || !confirm(this._text.confirmClear)) return;
     await this._hass.connection.sendMessagePromise({
       type: "eltako_sensors_actuators/diagnostics/clear",
     });
@@ -62,11 +108,12 @@ class EltakoDiagnosticsPanel extends HTMLElement {
 
   _diagnosticsText() {
     const filtered = this._filtered();
+    const t = this._text;
     const lines = [
-      "ELTAKO Sensors & Actuators - Funk / Bus Diagnose",
-      `Erstellt: ${new Date().toLocaleString()}`,
-      `Einträge: ${filtered.length} von ${this._events.length}`,
-      `Filter: ${this._filter || "-"} | Stufe: ${this._level || "alle"} | Gateway: ${this._gateway || "alle"}`,
+      `ELTAKO Sensors & Actuators - ${t.title}`,
+      `${t.created}: ${new Date().toLocaleString(this._language)}`,
+      `${t.entries}: ${filtered.length} ${t.of} ${this._events.length}`,
+      `Filter: ${this._filter || "-"} | ${t.tableLevel}: ${this._level || t.all} | Gateway: ${this._gateway || t.all}`,
       "",
     ];
 
@@ -102,11 +149,11 @@ class EltakoDiagnosticsPanel extends HTMLElement {
       }
       if (button) {
         const oldLabel = button.textContent;
-        button.textContent = "Kopiert ✓";
+        button.textContent = this._text.copied;
         window.setTimeout(() => { button.textContent = oldLabel; }, 1600);
       }
     } catch (err) {
-      this._error = `Diagnose konnte nicht kopiert werden: ${String(err)}`;
+      this._error = `${this._text.copyError}: ${String(err)}`;
       this._updateView();
     }
   }
@@ -126,6 +173,7 @@ class EltakoDiagnosticsPanel extends HTMLElement {
 
   _renderShell() {
     if (!this.shadowRoot || this._rendered) return;
+    const t = this._text;
     this.shadowRoot.innerHTML = `<style>
       :host {
         display: block;
@@ -208,35 +256,35 @@ class EltakoDiagnosticsPanel extends HTMLElement {
     </style>
     <header>
       <div class="title-row">
-        <h1>Funk / Bus Diagnose</h1>
-        <div class="live"><span class="live-dot"></span>Live-Aktualisierung</div>
+        <h1>${t.title}</h1>
+        <div class="live"><span class="live-dot"></span>${t.live}</div>
       </div>
       <div class="controls">
-        <input id="filter" placeholder="Gerät, ID, EEP, Frame oder Fehler suchen">
-        <select id="level" aria-label="Meldungsstufe">
-          <option value="">Alle Stufen</option>
+        <input id="filter" placeholder="${t.search}">
+        <select id="level" aria-label="${t.level}">
+          <option value="">${t.allLevels}</option>
           <option value="debug">Debug</option>
           <option value="info">Info</option>
-          <option value="warning">Warnung</option>
-          <option value="error">Fehler</option>
+          <option value="warning">${t.warning}</option>
+          <option value="error">${t.error}</option>
         </select>
-        <select id="gateway" aria-label="Gateway"><option value="">Alle Gateways</option></select>
-        <select id="refreshRate" aria-label="Aktualisierungsrate">
-          <option value="500">0,5 Sekunden</option>
-          <option value="1000">1 Sekunde</option>
-          <option value="2000">2 Sekunden</option>
-          <option value="5000">5 Sekunden</option>
-          <option value="10000">10 Sekunden</option>
+        <select id="gateway" aria-label="Gateway"><option value="">${t.allGateways}</option></select>
+        <select id="refreshRate" aria-label="${t.refreshRate}">
+          <option value="500">${t.secondHalf}</option>
+          <option value="1000">${t.secondOne}</option>
+          <option value="2000">${t.secondsTwo}</option>
+          <option value="5000">${t.secondsFive}</option>
+          <option value="10000">${t.secondsTen}</option>
         </select>
-        <button id="refresh" class="primary">Aktualisieren</button>
-        <button id="copy">Diagnose kopieren</button>
-        <button id="clear" class="danger">Puffer leeren</button>
+        <button id="refresh" class="primary">${t.refresh}</button>
+        <button id="copy">${t.copy}</button>
+        <button id="clear" class="danger">${t.clear}</button>
       </div>
       <div id="summary" class="summary"></div>
       <div id="error" class="error-banner" hidden></div>
     </header>
     <main><div class="table-wrap"><table>
-      <thead><tr><th>Zeit</th><th>Stufe</th><th>Ereignis</th><th>Details</th></tr></thead>
+      <thead><tr><th>${t.time}</th><th>${t.tableLevel}</th><th>${t.event}</th><th>${t.details}</th></tr></thead>
       <tbody id="rows"></tbody>
     </table></div></main>`;
 
@@ -262,12 +310,13 @@ class EltakoDiagnosticsPanel extends HTMLElement {
 
   _updateView() {
     if (!this._rendered) return;
+    const t = this._text;
     const gateways = [...new Set(this._events.map((e) => e.gateway || e.gateway_type).filter(Boolean))].sort();
     const gatewaySelect = this.shadowRoot.getElementById("gateway");
     const existing = [...gatewaySelect.options].slice(1).map((option) => option.value);
     if (JSON.stringify(existing) !== JSON.stringify(gateways)) {
       const selected = this._gateway;
-      gatewaySelect.replaceChildren(new Option("Alle Gateways", ""), ...gateways.map((value) => new Option(value, value)));
+      gatewaySelect.replaceChildren(new Option(t.allGateways, ""), ...gateways.map((value) => new Option(value, value)));
       gatewaySelect.value = gateways.includes(selected) ? selected : "";
       if (!gateways.includes(selected)) this._gateway = "";
     }
@@ -305,11 +354,11 @@ class EltakoDiagnosticsPanel extends HTMLElement {
       </tr>`;
     }).join("");
 
-    this.shadowRoot.getElementById("rows").innerHTML = rows || `<tr><td class="empty" colspan="4">Keine passenden Diagnoseeinträge vorhanden.</td></tr>`;
+    this.shadowRoot.getElementById("rows").innerHTML = rows || `<tr><td class="empty" colspan="4">${t.empty}</td></tr>`;
     this.shadowRoot.getElementById("summary").innerHTML = `
-      <span class="badge"><b>${filtered.length}</b> von ${this._events.length} Einträgen</span>
-      <span class="badge">Ringpuffer: max. 1000</span>
-      <span class="badge">Aktualisierung: ${this._refreshMs < 1000 ? "0,5" : this._refreshMs / 1000} s</span>`;
+      <span class="badge"><b>${filtered.length}</b> ${t.of} ${this._events.length} ${t.entrySummary}</span>
+      <span class="badge">${t.buffer}</span>
+      <span class="badge">${t.update}: ${(this._refreshMs / 1000).toLocaleString(this._language)} s</span>`;
     const errorBox = this.shadowRoot.getElementById("error");
     errorBox.hidden = !this._error;
     errorBox.textContent = this._error || "";

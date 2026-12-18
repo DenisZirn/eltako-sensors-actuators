@@ -109,6 +109,26 @@ def _receive(entity, sender, payload="00-9F-75-0F"):
 
 
 class Series14ExternalEchoRoutingTests(unittest.TestCase):
+    def test_captured_off_temperature_feedback_preserves_mode_and_target(self):
+        # 2026-12-18: physical FHK reply after disabling the cooling relay.
+        for model in ("FHK14", "F4HK14"):
+            for source, suffix in (("native", "86"), ("external", "9D")):
+                for hvac, heater, preset in (("off", "off", "home"),
+                                              ("heat", "night_setback", "sleep")):
+                    with self.subTest(model=model, source=source, mode=hvac):
+                        entity, _, _ = _entity(model, source=source, native=20.1, target=19.3)
+                        entity._attr_hvac_mode = hvac
+                        entity._fhk_heater_mode = heater
+                        entity._attr_preset_mode = preset
+                        telegram = _receive(entity, f"FF-BF-5C-{suffix}", "00-00-82-0F")
+                        self.assertTrue(telegram.decoded["actuator_response"])
+                        self.assertEqual(entity._attr_hvac_mode, hvac)
+                        self.assertEqual(entity._fhk_heater_mode, heater)
+                        self.assertEqual(entity._attr_preset_mode, preset)
+                        self.assertEqual(entity._target_temperature, 19.3)
+                        self.assertEqual(entity._internal_temperature, 19.6)
+                        self.assertNotIn("hvac_mode", telegram.decoded)
+
     def test_f64_controller_sender_0f_does_not_confirm_or_replace_climate_state(self):
         for model in SERIES14_MODELS:
             with self.subTest(model=model):
@@ -281,3 +301,4 @@ class Series14ExternalFeedbackPushTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -6,6 +6,8 @@ telegram table: DB3=02, DB2=0..100%, DB1=T/10s, DB0=08/09/0A/0B.
 """
 from __future__ import annotations
 
+from .localization import display_label, localized_error
+
 from .model_identity import device_identity_text, technical_device_type, is_model
 
 from datetime import datetime, timezone
@@ -58,7 +60,7 @@ class EltakoFhk61SsrPwm(EltakoYamlEntity, NumberEntity):
     def __init__(self, gateway, device: dict[str, Any]) -> None:
         super().__init__(gateway, device)
         self._attr_native_value = None
-        self._attr_name = "PWM-Stellwert"
+        self._attr_name = display_label(gateway, "PWM-Stellwert")
         self._last_feedback_percent: int | None = None
         self._last_feedback_period: int | None = None
         self._last_feedback_time: str | None = None
@@ -185,7 +187,7 @@ class EltakoFhk61SsrPwm(EltakoYamlEntity, NumberEntity):
     async def async_set_native_value(self, value: float) -> None:
         percent = int(round(float(value)))
         if percent < 0 or percent > 100:
-            raise HomeAssistantError("PWM-Stellwert muss zwischen 0 und 100 % liegen")
+            raise HomeAssistantError(localized_error(self.gateway, "PWM-Stellwert muss zwischen 0 und 100 % liegen"))
         self._last_requested_percent = percent
         self._last_send_time = datetime.now(timezone.utc).isoformat()
         self._last_send_success = None
@@ -206,8 +208,8 @@ class EltakoFhk61SsrPwm(EltakoYamlEntity, NumberEntity):
             self._last_send_error = self.gateway.last_send_error or "unbekannter Fehler"
             self.async_write_ha_state()
             raise HomeAssistantError(
-                "ELTAKO FHK61SSR PWM konnte nicht übertragen werden: "
-                + self._last_send_error
+                localized_error(self.gateway, "ELTAKO FHK61SSR PWM konnte nicht übertragen werden: "
+                + self._last_send_error)
             )
         self._last_send_success = True
         self._attr_native_value = float(percent)

@@ -2,9 +2,21 @@
 
 [← Dokumentationsübersicht](README.md)
 
-Die Integration unterstützt je nach Geräteprofil unter anderem **FHK14**, **F4HK14**, **FKS-SV** und kompatible Heizungsaktoren. v0.1.169 verwendet die Climate-API von Home Assistant 2026.11.
+Die Integration unterstützt je nach Geräteprofil unter anderem **FHK14**, **F4HK14**, **FKS-SV** und kompatible Heizungsaktoren. Seit v0.1.169 nutzt die Integration die Climate-API von Home Assistant 2026.11.
 
 **v0.1.169** übernimmt den bestätigten Funktionsstand aus **v0.1.169-beta.2 einschließlich FHK61**. Der Anwender hat am 27.11.2026 präzisiert: Die Temperatursteuerung des FHK61 funktioniert, solange **keine Betriebsart eingelernt ist**. Beim FHK61 deshalb vorerst keine Betriebsart einlernen; diese Kombination wird separat weiter geprüft. Der bestätigte Beta-Code, das zugehörige Paket und die Präzisierung sind im [Referenzstand](verified-baseline.md) dokumentiert.
+
+## FHK14 / F4HK14 – Heizen und Kühlen
+
+Seit v0.1.172 kann die Betriebsrichtung für jeden FHK14-/F4HK14-Kanal unter **Konfigurieren → FHK14 / F4HK14 – Modus umstellen (HK, H, K)** gewählt werden.
+
+| Auswahl | Betriebsrichtung |
+| --- | --- |
+| HK (Standard) | Heizen und Kühlen |
+| H | Heizen |
+| K | Kühlen |
+
+Die Auswahl in Home Assistant muss der physischen Einstellung des Aktors entsprechen. Sie ändert nicht die Hardware-Schalterstellung. Die gewählte Richtung und Aus sind in der Climate-Entität verfügbar. Vorhandene explizite Einstellungen bleiben gespeichert.
 
 ## Externe Raumtemperatur zuweisen
 

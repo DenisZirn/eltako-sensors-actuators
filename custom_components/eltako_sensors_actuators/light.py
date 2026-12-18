@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .localization import localized_error
+
 from .model_identity import device_identity_text, technical_device_type, is_model
 
 import logging
@@ -596,8 +598,8 @@ class EltakoLight(EltakoYamlEntity, LightEntity):
             detail = getattr(self.gateway, "last_send_error", None)
             suffix = f" Technischer Fehler: {detail}" if detail else ""
             raise HomeAssistantError(
-                "ELTAKO-Telegramm konnte nicht gesendet werden. Pruefe Gateway-Port, sender.id/sender.eep im YAML und ob der Aktor die Sender-ID angelernt hat."
-                + suffix
+                localized_error(self.gateway, "ELTAKO-Telegramm konnte nicht gesendet werden. Pruefe Gateway-Port, sender.id/sender.eep im YAML und ob der Aktor die Sender-ID angelernt hat."
+                + suffix)
             )
         if command == "turn_on":
             self._is_on = True

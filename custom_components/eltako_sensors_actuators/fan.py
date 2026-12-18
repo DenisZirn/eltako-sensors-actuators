@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .localization import localized_error
+
 from .model_identity import device_identity_text, technical_device_type, is_model
 
 import logging
@@ -124,8 +126,8 @@ class EltakoF2L14Fan(EltakoYamlEntity, FanEntity):
         )
         if not ok:
             raise HomeAssistantError(
-                self.gateway.last_send_error
-                or "F2L14 command could not be sent."
+                localized_error(self.gateway, self.gateway.last_send_error
+                or "F2L14 command could not be sent.")
             )
 
         # Optimistic update. A physical actuator feedback telegram will confirm

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .localization import display_label
+
 from .model_identity import device_identity_text, technical_device_type, is_model, is_fbht_temperature_profile, has_ftkb_battery_profile
 
 import logging
@@ -149,6 +151,8 @@ _SENSOR_TRANSLATION_KEYS = {
     "room_temperature_command": "room_temperature_command",
     "control_raw": "control_raw",
     "valve_position": "valve_position",
+    "night_setback_k": "night_setback",
+    "frw_status": "frw_status",
 }
 
 def _is_fbht_device(device: dict[str, Any]) -> bool:
@@ -1568,7 +1572,7 @@ class EltakoFlgtfLastSeenSensor(EltakoYamlEntity, SensorEntity):
             devices[0],
         )
         super().__init__(gateway, primary, name="Letztes Telegramm")
-        self._attr_name = "Letztes Telegramm"
+        self._attr_name = display_label(gateway, "Letztes Telegramm")
         base_id = _flgtf_device_base_id(primary) or str(primary.get("id") or "FLGTF").upper()
         safe_base_id = str(base_id).lower().replace("-", "_").replace(" ", "_")
         self._attr_unique_id = f"{DOMAIN}_{gateway.entry_id}_flgtf_{safe_base_id}_last_seen"
@@ -1763,6 +1767,7 @@ class EltakoFAE14LPRModeSensor(EltakoYamlEntity, SensorEntity):
 
     def __init__(self, gateway, device: dict[str, Any]) -> None:
         super().__init__(gateway, device, suffix="Betriebsart")
+        self._attr_translation_key = "fae_operating_mode"
         self._value = None
         self._remove_listener = gateway.register_listener(self._handle_telegram)
 
@@ -1850,10 +1855,10 @@ class EltakoYamlValueSensor(EltakoYamlEntity, SensorEntity):
                 "humidity": "Luftfeuchtigkeit",
             }.get(key)
             if futh_label:
-                self._attr_name = futh_label
+                self._attr_name = display_label(gateway, futh_label)
                 # The explicit localized fallback is more reliable than an
                 # unresolved translation key on custom integration reload.
-                self._attr_translation_key = None
+                self._attr_translation_key = translation_key if key == "hvac_mode" else None
         self._value = None
         self._last_valid_numeric_value = None
         self._last_energy_sample_for_power = None

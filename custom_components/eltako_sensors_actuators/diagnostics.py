@@ -207,7 +207,11 @@ async def async_set_diagnostics_enabled(hass: HomeAssistant, enabled: bool) -> N
                     hass,
                     frontend_url_path=PANEL_URL_PATH,
                     webcomponent_name=PANEL_NAME,
-                    sidebar_title="Funk / Bus Diagnose",
+                    sidebar_title=(
+                        "Funk / Bus Diagnose"
+                        if str(getattr(hass.config, "language", "en")).lower().startswith("de")
+                        else "Radio / bus diagnostics"
+                    ),
                     sidebar_icon="mdi:access-point-network",
                     module_url=PANEL_MODULE_URL,
                     require_admin=True,

@@ -2,6 +2,16 @@
 
 [← Dokumentationsübersicht](README.md)
 
+## Änderungen in v0.1.172
+
+- FHK14/F4HK14: Heizen/Kühlen (HK) als Standard, H und K pro Kanal konfigurierbar.
+- Korrekte Aus-Anzeige nach Temperatur-Rückmeldungen.
+- Überarbeitete DE-/EN-Lokalisierung inklusive Funk-/Bus-Diagnose.
+- Bestehende Entity-IDs, Unique-IDs und technische Zustandswerte bleiben erhalten.
+- 229 automatisierte Regressionstests und Anwenderbestätigung für Beta 5.
+
+[Release-Hinweise v0.1.172](../RELEASE_NOTES_v0.1.172.md)
+
 ## Änderungen in v0.1.171
 
 - Rückwärtskompatibilität älterer EEDTOY-Sensorprofile.

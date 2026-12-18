@@ -1,17 +1,6 @@
 name: Release v0.1.171
 
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main, release/v0.1.171]
-    paths:
-      - ".github/workflows/release-v0.1.171.yml"
-      - "custom_components/eltako_sensors_actuators/**"
-      - "hacs.json"
-      - ".gitignore"
-      - "tests/**"
-      - "RELEASE_NOTES_v0.1.171.md"
   workflow_dispatch:
 
 permissions:
