@@ -49,6 +49,7 @@ from .room_temperature import (
     set_room_temperature_override,
     temperature_to_celsius,
 )
+from .fhk_climate import is_fhk14_climate, resolve_fhk_climate_mode, set_fhk_climate_mode
 from .yaml_config import EltakoYamlError, list_eedtoy_yaml_gateways, parse_eedtoy_yaml
 
 _LOGGER = logging.getLogger(__name__)
@@ -540,6 +541,7 @@ class EltakoSensorsActuatorsOptionsFlow(config_entries.OptionsFlow):
         self._pending_room_temperature_device_id: str | None = None
         self._room_temperature_menu_targets: dict[str, str] = {}
         self._room_temperature_menu_page = 0
+        self._pending_fhk_climate_device_id: str | None = None
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         # Repair the transient "__back__" marker that an earlier v0.1.164 test
@@ -563,6 +565,7 @@ class EltakoSensorsActuatorsOptionsFlow(config_entries.OptionsFlow):
                 "connection": "Gateway / seriellen Anschluss ändern",
                 "yaml": "EEDTOY YAML importieren oder ersetzen",
                 "room_temperature_assignment": "Raumtemperatursensor zuweisen",
+                "fhk_climate_configuration": "FHK14 / F4HK14 – Heizen / Kühlen",
                 "diagnostics": "Funk / Bus Diagnose",
             },
         )
@@ -575,6 +578,67 @@ class EltakoSensorsActuatorsOptionsFlow(config_entries.OptionsFlow):
         with "doesn't support step main_menu".
         """
         return await self.async_step_init(user_input)
+
+    def _fhk_climate_devices(self) -> dict[str, dict[str, Any]]:
+        devices = self._current_data().get(CONF_DEVICES) or []
+        return {
+            key: device
+            for device in devices
+            if is_fhk14_climate(device)
+            and (key := normalize_enocean_id(device.get("id"))) is not None
+        }
+
+    async def async_step_fhk_climate_configuration(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        devices = self._fhk_climate_devices()
+        if not devices:
+            return self.async_abort(reason="no_fhk_climate_devices")
+        errors = {}
+        if user_input is not None:
+            key = user_input.get("fhk_climate_device")
+            if key in devices:
+                self._pending_fhk_climate_device_id = key
+                return await self.async_step_fhk_climate_direction()
+            errors["base"] = "invalid_fhk_climate_device"
+        labels = {key: f"{d.get('name') or d.get('device_type') or 'FHK'} ({key})"
+                  for key, d in devices.items()}
+        return self.async_show_form(
+            step_id="fhk_climate_configuration",
+            data_schema=vol.Schema({vol.Required("fhk_climate_device"): vol.In(labels)}),
+            errors=errors,
+        )
+
+    async def async_step_fhk_climate_direction(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        device = self._fhk_climate_devices().get(self._pending_fhk_climate_device_id)
+        if device is None:
+            return await self.async_step_fhk_climate_configuration()
+        language = str(getattr(self.hass.config, "language", "")).lower()
+        labels = (
+            {"heat": "H – Heizen", "cool": "K – Kühlen", "heat_cool": "HK – Heizen und Kühlen"}
+            if language.startswith("de") else
+            {"heat": "H – Heating", "cool": "K – Cooling", "heat_cool": "HK – Heating and cooling"}
+        )
+        errors = {}
+        if user_input is not None:
+            mode = user_input.get("fhk_climate_mode")
+            if mode in labels:
+                options = set_fhk_climate_mode(device, self.config_entry.options, mode)
+                options[CONF_RELOAD_AFTER_SAVE] = True
+                return self.async_create_entry(title="", data=options)
+            errors["base"] = "invalid_fhk_climate_mode"
+        return self.async_show_form(
+            step_id="fhk_climate_direction",
+            data_schema=vol.Schema({
+                vol.Required("fhk_climate_mode", default=resolve_fhk_climate_mode(
+                    device, self.config_entry.options
+                )): vol.In(labels)
+            }),
+            description_placeholders={"device": str(device.get("name") or device.get("id"))},
+            errors=errors,
+        )
 
     def _current_data(self) -> dict[str, Any]:
         options = dict(self.config_entry.options)

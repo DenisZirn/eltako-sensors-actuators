@@ -58,6 +58,7 @@ from .const import (
 )
 from .entity_base import EltakoYamlEntity, normalize_platform, _futh55ed_mode
 from .bus.operating_mode import heating_operating_mode_family, configured_operating_mode_sender
+from .fhk_climate import resolve_fhk_climate_mode
 from .room_temperature import (
     is_room_temperature_assignable_device,
     resolve_room_temperature_config,
@@ -119,7 +120,7 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
     gateway = hass.data[DOMAIN][entry.entry_id]
     devices = normalize_futh_devices(data.get(CONF_DEVICES) or [])
     entities = [
-        EltakoClimate(gateway, device)
+        EltakoClimate(gateway, device, entry.options)
         for device in devices
         if isinstance(device, dict) and normalize_platform(device.get("platform")) == "climate"
     ]
@@ -158,7 +159,7 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
     def target_temperature_step(self):
         return 0.5
 
-    def __init__(self, gateway, device: dict[str, Any]) -> None:
+    def __init__(self, gateway, device: dict[str, Any], options: dict | None = None) -> None:
         super().__init__(gateway, device)
         self._eep = str(device.get("eep") or "").strip().upper()
         # Preserve the v0.1.163 A5-20-01 protocol path. The narrower flag is
@@ -260,6 +261,11 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
             and ("FHK14" in model_text or "F4HK14" in model_text or " FHK " in f" {model_text} ")
             and "FAE14LPR" not in model_text
         )
+        # Physical H/K/HK setting is a configuration, not a radio command.
+        self._active_hvac_mode = HVACMode.HEAT
+        if self._is_fhk14:
+            self._active_hvac_mode = HVACMode(resolve_fhk_climate_mode(device, options))
+            self._attr_hvac_modes = [HVACMode.OFF, self._active_hvac_mode]
         self._is_fae14lpr = self._eep == "A5-10-06" and "FAE14LPR" in model_text
         self._is_fhk61u = self._eep == "A5-10-06" and "FHK61U" in model_text
         self._is_fhk61 = (
@@ -388,8 +394,10 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
                 pass
 
             restored_hvac = str(last_state.state or "").lower()
-            if restored_hvac in {str(HVACMode.HEAT), "heat"}:
-                self._attr_hvac_mode = HVACMode.HEAT
+            if restored_hvac == "heat" or (
+                self._is_fhk14 and restored_hvac in {"cool", "heat_cool"}
+            ):
+                self._attr_hvac_mode = getattr(self, "_active_hvac_mode", HVACMode.HEAT)
             elif restored_hvac in {str(HVACMode.OFF), "off"}:
                 self._attr_hvac_mode = HVACMode.OFF
             restored_preset = attrs.get("preset_mode")
@@ -835,6 +843,11 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
             base["betriebsart_aktor_bestaetigt"] = False
         base["protokoll_temperatureinheit"] = UnitOfTemperature.CELSIUS
         base["ha_temperatureinheit"] = str(self.hass.config.units.temperature_unit)
+        if self._is_fhk14:
+            base["heiz_kuehl_konfiguration"] = str(self._active_hvac_mode)
+            base["heiz_kuehl_relais_bestaetigt"] = False
+            if self._active_hvac_mode == HVACMode.COOL and self._fhk_heater_mode == "off":
+                base["betriebsart_de"] = "Aus"
         if self._is_fhk14 or self._is_fae14lpr:
             base["genuine_current_temperature"] = self._has_genuine_current_temperature
         if self._is_fhk61u:
@@ -1100,7 +1113,10 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
         # native FHK/F4HK actuator replies after an RPS OFF command.
         if "hvac_mode" in telegram.decoded and not neutral_series14_sensor_data:
             mode = str(telegram.decoded["hvac_mode"]).lower()
-            self._attr_hvac_mode = HVACMode.HEAT if mode == "heat" else HVACMode.OFF
+            self._attr_hvac_mode = (
+                getattr(self, "_active_hvac_mode", HVACMode.HEAT)
+                if mode == "heat" else HVACMode.OFF
+            )
         heater_mode = telegram.decoded.get("heater_mode")
         if heater_mode is None:
             heating_mode = str(telegram.decoded.get("heating_mode") or "").lower()
@@ -1112,7 +1128,10 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
             }.get(heating_mode)
         if not neutral_series14_sensor_data and heater_mode in {"normal", "night_setback", "setback", "off"}:
             self._fhk_heater_mode = str(heater_mode)
-            self._attr_hvac_mode = HVACMode.OFF if heater_mode == "off" else HVACMode.HEAT
+            self._attr_hvac_mode = (
+                HVACMode.OFF if heater_mode == "off"
+                else getattr(self, "_active_hvac_mode", HVACMode.HEAT)
+            )
             self._attr_preset_mode = {
                 "normal": PRESET_HOME,
                 "night_setback": PRESET_SLEEP,
@@ -1418,7 +1437,8 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
         ok = await self.gateway.async_send_actuator_command(
             self.device_config,
             "set_hvac_mode",
-            hvac_mode=str(hvac_mode),
+            # FHK normal and OFF commands are identical for H, K and HK.
+            hvac_mode=str(HVACMode.HEAT if self._is_fhk14 and hvac_mode != HVACMode.OFF else hvac_mode),
         )
         if not ok:
             detail = self.gateway.last_send_error or "unbekannter Fehler"
@@ -1426,7 +1446,7 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
         self._attr_hvac_mode = hvac_mode
         if not self._is_fks_sv:
             self._fhk_heater_mode = "off" if hvac_mode == HVACMode.OFF else "normal"
-            if hvac_mode == HVACMode.HEAT:
+            if hvac_mode != HVACMode.OFF:
                 self._attr_preset_mode = PRESET_HOME
         self.schedule_update_ha_state()
 
@@ -1448,7 +1468,7 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
             detail = self.gateway.last_send_error or "unbekannter Fehler"
             raise HomeAssistantError(f"ELTAKO Betriebsart-Telegramm konnte nicht gesendet werden: {detail}")
         self._attr_preset_mode = preset_mode
-        self._attr_hvac_mode = HVACMode.HEAT
+        self._attr_hvac_mode = getattr(self, "_active_hvac_mode", HVACMode.HEAT)
         self._fhk_heater_mode = {
             PRESET_HOME: "normal",
             PRESET_SLEEP: "night_setback",
@@ -1560,7 +1580,7 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
                     )
                     self.schedule_update_ha_state()
                     raise HomeAssistantError(self._last_error)
-            self._attr_hvac_mode = HVACMode.HEAT
+            self._attr_hvac_mode = getattr(self, "_active_hvac_mode", HVACMode.HEAT)
             if not self._is_fks_sv:
                 self._fhk_heater_mode = heater_mode
                 if heater_mode == "normal":

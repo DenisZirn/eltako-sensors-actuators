@@ -134,7 +134,21 @@
           "connection": "Gateway / seriellen Anschluss ändern",
           "yaml": "EEDTOY YAML importieren oder ersetzen",
           "diagnostics": "Funk / Bus Diagnose",
-          "room_temperature_assignment": "Raumtemperatursensor zuweisen"
+          "room_temperature_assignment": "Raumtemperatursensor zuweisen",
+          "fhk_climate_configuration": "FHK14 / F4HK14 – Heizen / Kühlen"
+        }
+      },
+      "fhk_climate_configuration": {
+        "title": "Heiz-/Kühlaktor auswählen",
+        "data": {
+          "fhk_climate_device": "Aktor / Kanal"
+        }
+      },
+      "fhk_climate_direction": {
+        "title": "Heiz-/Kühlbetrieb konfigurieren",
+        "description": "{device}: Wähle die tatsächliche Einstellung am Aktor (Drehschalter bzw. PCT14 pro Kanal). Home Assistant ändert diese Einstellung nicht per Funk. Bei HK bleibt es bei einem gemeinsamen Sollwert.",
+        "data": {
+          "fhk_climate_mode": "Betriebsrichtung"
         }
       }
     },
@@ -152,7 +166,12 @@
       "invalid_temperature_source": "Bitte eine gültige Temperaturquelle auswählen.",
       "invalid_temperature_entity": "Die ausgewählte Entity ist kein geeigneter Temperatursensor. Verwende einen Sensor mit Temperatur-Device-Class, °C/°F-Einheit oder einen gültigen numerischen Celsiuswert.",
       "no_room_temperature_devices": "In dieser Gateway-Konfiguration wurde kein unterstützter Heizungsaktor für die Raumtemperaturzuweisung gefunden.",
-      "missing_room_temperature_device": "Bitte einen gültigen Heizungsaktor auswählen."
+      "missing_room_temperature_device": "Bitte einen gültigen Heizungsaktor auswählen.",
+      "invalid_fhk_climate_device": "Ungültiger Aktor.",
+      "invalid_fhk_climate_mode": "Ungültige Betriebsrichtung."
+    },
+    "abort": {
+      "no_fhk_climate_devices": "Keine FHK14/F4HK14-Klimakanäle an diesem Gateway vorhanden."
     }
   },
   "entity": {

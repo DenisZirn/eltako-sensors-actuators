@@ -134,7 +134,21 @@
           "connection": "Change gateway / serial connection",
           "yaml": "Import or replace EEDTOY YAML",
           "diagnostics": "Radio / bus diagnostics",
-          "room_temperature_assignment": "Assign room temperature sensor"
+          "room_temperature_assignment": "Assign room temperature sensor",
+          "fhk_climate_configuration": "FHK14 / F4HK14 – Heating / cooling"
+        }
+      },
+      "fhk_climate_configuration": {
+        "title": "Select heating/cooling actuator",
+        "data": {
+          "fhk_climate_device": "Actuator / channel"
+        }
+      },
+      "fhk_climate_direction": {
+        "title": "Configure heating/cooling mode",
+        "description": "{device}: Match the actual physical switch or PCT14 channel configuration. Home Assistant does not change it over the air. HK uses one common setpoint.",
+        "data": {
+          "fhk_climate_mode": "Operating direction"
         }
       }
     },
@@ -152,7 +166,12 @@
       "invalid_temperature_source": "Please select a valid temperature source.",
       "invalid_temperature_entity": "The selected entity is not a suitable temperature sensor. Use a sensor with temperature device class, °C/°F unit, or a valid numeric Celsius value.",
       "no_room_temperature_devices": "No supported heating actuator for room-temperature assignment was found in this gateway configuration.",
-      "missing_room_temperature_device": "Please select a valid heating actuator."
+      "missing_room_temperature_device": "Please select a valid heating actuator.",
+      "invalid_fhk_climate_device": "Invalid actuator.",
+      "invalid_fhk_climate_mode": "Invalid operating direction."
+    },
+    "abort": {
+      "no_fhk_climate_devices": "No FHK14/F4HK14 climate channels at this gateway."
     }
   },
   "entity": {
