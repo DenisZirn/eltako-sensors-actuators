@@ -308,8 +308,7 @@
         "name": "Movement detection",
         "state": {
           "halbautomatisch": "Semi-automatic",
-          "vollautomatisch": "Fully automatic",
-          "keine Bewegung": "No movement"
+          "vollautomatisch": "Fully automatic"
         }
       },
       "battery_voltage": {
@@ -319,12 +318,7 @@
         "name": "Target temperature"
       },
       "operating_mode": {
-        "name": "Operating mode",
-        "state": {
-          "Heizbetrieb": "Heating",
-          "Kuehlbetrieb": "Cooling",
-          "Aus": "Off"
-        }
+        "name": "Operating mode"
       },
       "humidity": {
         "name": "Humidity"
@@ -368,20 +362,10 @@
         "name": "Night setback"
       },
       "frw_status": {
-        "name": "Smoke status",
-        "state": {
-          "Frei": "Clear",
-          "Rauchalarm": "Smoke alarm"
-        }
+        "name": "Smoke status"
       },
       "fae_operating_mode": {
-        "name": "Operating mode",
-        "state": {
-          "Normalbetrieb": "Normal mode",
-          "Nachtabsenkung": "Night setback",
-          "Absenkbetrieb": "Reduced mode",
-          "Aus / Frostschutz": "Off / frost protection"
-        }
+        "name": "Operating mode"
       }
     },
     "button": {
@@ -396,13 +380,7 @@
     },
     "select": {
       "heating_priority": {
-        "name": "Priority",
-        "state": {
-          "Zentral (C)": "Central (C)",
-          "Automatisch (A)": "Automatic (A)",
-          "Manuell (M)": "Manual (M)",
-          "Begrenzt ±3 K (L)": "Limited ±3 K (L)"
-        }
+        "name": "Priority"
       }
     },
     "climate": {
@@ -410,26 +388,13 @@
         "name": "Climate controller",
         "state_attributes": {
           "betriebsart_de": {
-            "name": "Operating mode",
-            "state": {
-              "Normalbetrieb": "Normal mode",
-              "Nachtabsenkung": "Night setback",
-              "Absenkbetrieb": "Reduced mode",
-              "Aus / Frostschutz": "Off / frost protection",
-              "Heizbetrieb": "Heating",
-              "Aus": "Off",
-              "Unbekannt": "Unknown"
-            }
+            "name": "Operating mode"
           },
           "betriebsart_sender_id": {
             "name": "Operating mode sender ID"
           },
           "betriebsart_einlernen": {
-            "name": "Operating mode teach-in",
-            "state": {
-              "EEDTOY FG4 / Funktion 30": "EEDTOY FG4 / function 30",
-              "Separater Funk-Lernvorgang am FHK61": "Separate radio teach-in on FHK61"
-            }
+            "name": "Operating mode teach-in"
           },
           "betriebsart_aktor_bestaetigt": {
             "name": "Operating mode confirmed by actuator"
@@ -503,28 +468,17 @@
           "kommunikationsstatus": {
             "name": "Communication status",
             "state": {
-              "verbunden": "Connected",
-              "Warten auf erstes FKS-SV-Telegramm": "Waiting for first FKS-SV telegram"
+              "verbunden": "Connected"
             }
           },
           "temperaturquelle_konfiguriert": {
-            "name": "Configured temperature source",
-            "state": {
-              "Extern": "External",
-              "Intern": "Internal",
-              "Bestehend / eingelernt": "Existing / learned"
-            }
+            "name": "Configured temperature source"
           },
           "temperaturquelle_konfigurationsursprung": {
             "name": "Configuration origin"
           },
           "temperaturquelle_tatsaechlich": {
-            "name": "Actual temperature source",
-            "state": {
-              "Extern": "External",
-              "Intern": "Internal",
-              "Bestehend / eingelernt": "Existing / learned"
-            }
+            "name": "Actual temperature source"
           },
           "externe_temperatur_entity": {
             "name": "External temperature entity"
@@ -551,12 +505,7 @@
             "name": "Last controller response"
           },
           "temperaturquellen_status": {
-            "name": "Temperature source status",
-            "state": {
-              "Normalbetrieb": "Normal mode",
-              "Fallback": "Fallback",
-              "Fehler": "Error"
-            }
+            "name": "Temperature source status"
           },
           "interne_fks_sv_temperatur": {
             "name": "Internal FKS-SV temperature"

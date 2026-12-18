@@ -308,8 +308,7 @@
         "name": "Bewegungserkennung",
         "state": {
           "halbautomatisch": "Halbautomatisch",
-          "vollautomatisch": "Vollautomatisch",
-          "keine Bewegung": "Keine Bewegung"
+          "vollautomatisch": "Vollautomatisch"
         }
       },
       "battery_voltage": {
@@ -319,12 +318,7 @@
         "name": "Solltemperatur"
       },
       "operating_mode": {
-        "name": "Betriebsart",
-        "state": {
-          "Heizbetrieb": "Heizbetrieb",
-          "Kuehlbetrieb": "Kühlbetrieb",
-          "Aus": "Aus"
-        }
+        "name": "Betriebsart"
       },
       "humidity": {
         "name": "Luftfeuchtigkeit"
@@ -368,20 +362,10 @@
         "name": "Nachtabsenkung"
       },
       "frw_status": {
-        "name": "Rauchstatus",
-        "state": {
-          "Frei": "Frei",
-          "Rauchalarm": "Rauchalarm"
-        }
+        "name": "Rauchstatus"
       },
       "fae_operating_mode": {
-        "name": "Betriebsart",
-        "state": {
-          "Normalbetrieb": "Normalbetrieb",
-          "Nachtabsenkung": "Nachtabsenkung",
-          "Absenkbetrieb": "Absenkbetrieb",
-          "Aus / Frostschutz": "Aus / Frostschutz"
-        }
+        "name": "Betriebsart"
       }
     },
     "button": {
@@ -396,13 +380,7 @@
     },
     "select": {
       "heating_priority": {
-        "name": "Priorität",
-        "state": {
-          "Zentral (C)": "Zentral (C)",
-          "Automatisch (A)": "Automatisch (A)",
-          "Manuell (M)": "Manuell (M)",
-          "Begrenzt ±3 K (L)": "Begrenzt ±3 K (L)"
-        }
+        "name": "Priorität"
       }
     },
     "climate": {
@@ -410,26 +388,13 @@
         "name": "Klimaregler",
         "state_attributes": {
           "betriebsart_de": {
-            "name": "Betriebsart",
-            "state": {
-              "Normalbetrieb": "Normalbetrieb",
-              "Nachtabsenkung": "Nachtabsenkung",
-              "Absenkbetrieb": "Absenkbetrieb",
-              "Aus / Frostschutz": "Aus / Frostschutz",
-              "Heizbetrieb": "Heizbetrieb",
-              "Aus": "Aus",
-              "Unbekannt": "Unbekannt"
-            }
+            "name": "Betriebsart"
           },
           "betriebsart_sender_id": {
             "name": "Betriebsart Sender-ID"
           },
           "betriebsart_einlernen": {
-            "name": "Betriebsart einlernen",
-            "state": {
-              "EEDTOY FG4 / Funktion 30": "EEDTOY FG4 / Funktion 30",
-              "Separater Funk-Lernvorgang am FHK61": "Separater Funk-Lernvorgang am FHK61"
-            }
+            "name": "Betriebsart einlernen"
           },
           "betriebsart_aktor_bestaetigt": {
             "name": "Betriebsart vom Aktor bestätigt"
@@ -503,28 +468,17 @@
           "kommunikationsstatus": {
             "name": "Kommunikationsstatus",
             "state": {
-              "verbunden": "verbunden",
-              "Warten auf erstes FKS-SV-Telegramm": "Warten auf erstes FKS-SV-Telegramm"
+              "verbunden": "verbunden"
             }
           },
           "temperaturquelle_konfiguriert": {
-            "name": "Konfigurierte Temperaturquelle",
-            "state": {
-              "Extern": "Extern",
-              "Intern": "Intern",
-              "Bestehend / eingelernt": "Bestehend / eingelernt"
-            }
+            "name": "Konfigurierte Temperaturquelle"
           },
           "temperaturquelle_konfigurationsursprung": {
             "name": "Konfigurationsursprung"
           },
           "temperaturquelle_tatsaechlich": {
-            "name": "Tatsächliche Temperaturquelle",
-            "state": {
-              "Extern": "Extern",
-              "Intern": "Intern",
-              "Bestehend / eingelernt": "Bestehend / eingelernt"
-            }
+            "name": "Tatsächliche Temperaturquelle"
           },
           "externe_temperatur_entity": {
             "name": "Externe Temperaturentität"
@@ -551,12 +505,7 @@
             "name": "Letzte Controllerantwort"
           },
           "temperaturquellen_status": {
-            "name": "Temperaturquellenstatus",
-            "state": {
-              "Normalbetrieb": "Normalbetrieb",
-              "Fallback": "Fallback",
-              "Fehler": "Fehler"
-            }
+            "name": "Temperaturquellenstatus"
           },
           "interne_fks_sv_temperatur": {
             "name": "Interne FKS-SV-Temperatur"

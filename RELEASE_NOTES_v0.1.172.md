@@ -7,6 +7,8 @@
 - **Deutsch und Englisch:** Konfigurationsmenüs, Entitätsbeschriftungen, Einlernbuttons, Meldungen und die Funk-/Bus-Diagnose wurden sprachlich überarbeitet.
 - **Kompatibilität:** Bestehende Entity-IDs, Unique-IDs und gespeicherte technische Zustandswerte bleiben bei der Aktualisierung erhalten.
 
+Hinweis zur Sprache: Historische Zustandswerte (z. B. Heizungsprioritäten) werden aus Kompatibilitätsgründen nicht umbenannt; einige dieser Rohwerte bleiben daher auch in der englischen Oberfläche deutsch.
+
 Die Betriebsrichtung in der Integration muss zur Einstellung am Aktor passen. Die Integration stellt den Hardware-Drehschalter nicht um. Beim FHK61 bitte weiterhin keine Betriebsart einlernen.
 
 ## English
@@ -15,6 +17,8 @@ Die Betriebsrichtung in der Integration muss zur Einstellung am Aktor passen. Di
 - **Climate display:** Temperature feedback no longer incorrectly changes an OFF climate entity back to heating.
 - **German and English:** Improved configuration menus, entity labels, teach-in buttons, notifications and radio/bus diagnostics.
 - **Compatibility:** Existing entity IDs, unique IDs and stored technical state values are preserved on update.
+
+For compatibility, legacy state values (e.g. heating priority options) are not renamed; some remain German in the English UI.
 
 Match the integration setting to the physical actuator mode. Do not teach in the operating mode on FHK61 for now.
 

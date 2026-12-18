@@ -63,9 +63,19 @@ class LocalizationTests(unittest.TestCase):
             return {p for k,v in value.items() for p in (paths(v,prefix+(k,)) if isinstance(v,dict) else {prefix+(k,)})}
         self.assertEqual(paths(de), paths(en))
         self.assertEqual(en,strings)
+        # HA's translation validator accepts only lower-case slug keys.
+        # Legacy select options and raw state values remain unchanged, rather
+        # than breaking existing automations by replacing them with slugs.
+        self.assertEqual(list(priority.PRIORITY_OPTIONS.values()),
+                         ["Zentral (C)", "Automatisch (A)", "Manuell (M)", "Begrenzt ±3 K (L)"])
+        import re
         for catalog in (de,en):
-            self.assertEqual(set(catalog["entity"]["select"]["heating_priority"]["state"]), set(priority.PRIORITY_OPTIONS.values()))
-        self.assertEqual(en["entity"]["sensor"]["operating_mode"]["state"]["Heizbetrieb"],"Heating")
+            for path in paths(catalog["entity"]):
+                if len(path) >= 2 and path[-2] == "state":
+                    self.assertRegex(path[-1], r"^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$")
+            self.assertNotIn("state", catalog["entity"]["select"]["heating_priority"])
+            self.assertNotIn("state", catalog["entity"]["sensor"]["operating_mode"])
+        self.assertEqual(en["entity"]["sensor"]["window_state"]["state"]["geschlossen"],"Closed")
 
     def test_runtime_labels_and_error(self):
         de,en = gateway("de-DE"),gateway("en-GB")
