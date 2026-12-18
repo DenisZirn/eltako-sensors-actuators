@@ -27,7 +27,7 @@
 
 1. **Gateway anschließen:** FAM-USB oder FGW14-USB verbinden und möglichst den stabilen `/dev/serial/by-id/`-Port auswählen.
 2. **Integration installieren:** Im Home Assistant Marketplace (HACS) nach **ELTAKO Sensors & Actuators** suchen oder direkt über den [Marketplace-Link](https://my.home-assistant.io/redirect/marketplace_repository/?owner=DenisZirn&repository=eltako-sensors-actuators&category=integration) öffnen. Alternativ das [manuelle Installationspaket](https://github.com/DenisZirn/eltako-sensors-actuators/releases/download/v0.1.172/eltako_sensors_actuators_v0.1.172.zip) verwenden.
-3. **Home Assistant neu starten** und unter **Einstellungen → Geräte & Dienste** die Integration hinzufügen.
+3. **Integration hinzufügen:** Bei der Erstinstallation über den Marketplace (ab Home Assistant 2026.11) ist kein Neustart erforderlich. Direkt unter **Einstellungen → Geräte & Dienste** die Integration hinzufügen. Bei manueller Installation oder einem Update einer bereits geladenen Integration Home Assistant neu starten.
 4. **YAML mit [EEDTOY](https://github.com/DenisZirn/eedtoy)** erstellen und unter **Konfigurieren → EEDTOY YAML importieren oder ersetzen** einlesen. Für aktuelle Geräteprofile wird **EEDTOY 1.1.01 oder neuer** empfohlen.
 5. Entitäten und bei Bedarf die **Funk-/Bus-Diagnose** prüfen.
 

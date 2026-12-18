@@ -17,7 +17,7 @@
 2. Nach **ELTAKO Sensors & Actuators** suchen und die Integration installieren.
 3. Alternativ die Funktion **Add from link / Aus Link hinzufügen** mit der URL
    `https://github.com/DenisZirn/eltako-sensors-actuators` verwenden.
-4. Nach der Installation **Home Assistant neu starten**.
+4. **Bei der Erstinstallation ist kein Neustart erforderlich.** Die Integration ist direkt nach dem Marketplace-Download verfügbar.
 5. **Einstellungen → Geräte & Dienste → Integration hinzufügen → ELTAKO Sensors & Actuators** öffnen, USB-Port auswählen und die Einrichtung abschließen.
 
 Die [öffentliche Katalogaufnahme](https://github.com/hacs/default/pull/13465) wurde am 19.11.2026 angenommen.
@@ -52,11 +52,22 @@ Die Integration zuerst mit dem passenden Gateway verbinden. Danach in den Integr
 
 Eine Config-Entry-Instanz entspricht einem physischen Gateway. Bei mehreren Gateways entsprechende Einträge anlegen und die zugehörigen YAML-Blöcke auswählen.
 
-## Aktualisierungen
+## Aktualisierungen und Neustart
 
 - Bei einer **neuen Versionsnummer** kann der Marketplace ein Update anbieten.
-- Nach Code-Updates Home Assistant neu starten.
+- Nach dem Update einer bereits geladenen Integration oder einem manuellen Austausch der Integrationsdateien **Home Assistant neu starten**. Ein bloßes Neuladen der Integration ersetzt den Neustart bei einem Code-Update nicht.
+- Ein erneuter EEDTOY-YAML-Import ist nach einem Update nicht erforderlich. Bestehende Geräte und Entitäten bleiben erhalten.
 - **Besonderheit v0.1.165:** Die installierbare ZIP wurde nachträglich mit einem getesteten **F2L14-FAM-USB-Fix** ersetzt, **ohne neue Versionsnummer**. Bei schon installiertem v0.1.165 erscheint deswegen in der Regel **kein automatischer Update-Hinweis**. In diesem Fall die aktuelle ZIP erneut manuell installieren.
-- YAML-Import und Änderung des seriellen Anschlusses lösen nach erfolgreichem Speichern einen **gezielten Reload** des betroffenen Eintrags aus. Eine Änderung der Raumtemperaturquelle wird dagegen direkt übernommen. Bei Bedarf gibt es den Dienst `eltako_sensors_actuators.reload_config`.
+- YAML-Import und Änderung des seriellen Anschlusses lösen nach erfolgreichem Speichern einen **gezielten Reload** des betroffenen Eintrags aus. Eine Änderung der Raumtemperaturquelle wird direkt übernommen. Auch bei einer Änderung des FHK14/F4HK14-Modus ist kein Home-Assistant-Neustart erforderlich. Bei Bedarf gibt es den Dienst `eltako_sensors_actuators.reload_config`.
+
+| Vorgang | Neustart erforderlich? |
+| --- | --- |
+| Erstinstallation über Marketplace | Nein |
+| Update einer bereits geladenen Integration | Ja |
+| Manuelle Installation / Dateiaustausch | Ja |
+| EEDTOY-YAML-Import, Gateway- oder FHK14/F4HK14-Modusänderung | Nein |
+| Raumtemperatursensor zuweisen | Nein |
+
+Siehe auch die [offiziellen Marketplace-Entwicklervorgaben zum Neustart](https://contributors.home-assistant.io/marketplace/guides/integrations/#restarts).
 
 [USB-Gateways einrichten →](gateways.md)
