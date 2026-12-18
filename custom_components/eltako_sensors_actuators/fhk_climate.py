@@ -8,6 +8,7 @@ from .room_temperature import normalize_enocean_id
 
 CONF_FHK_CLIMATE_MODES = "fhk_climate_modes"
 FHK_CLIMATE_MODES = ("heat", "cool", "heat_cool")
+DEFAULT_FHK_CLIMATE_MODE = "heat_cool"
 
 
 def is_fhk14_climate(device: Any) -> bool:
@@ -25,13 +26,13 @@ def is_fhk14_climate(device: Any) -> bool:
 
 
 def resolve_fhk_climate_mode(device: dict, options: dict | None = None) -> str:
-    """Old installations remain heating-only until the user configures them."""
+    """Default every unconfigured FHK14/F4HK14 channel to HK."""
     if not is_fhk14_climate(device):
         return "heat"
     modes = (options or {}).get(CONF_FHK_CLIMATE_MODES)
     key = normalize_enocean_id(device.get("id"))
     mode = modes.get(key) if isinstance(modes, dict) and key else None
-    return mode if mode in FHK_CLIMATE_MODES else "heat"
+    return mode if mode in FHK_CLIMATE_MODES else DEFAULT_FHK_CLIMATE_MODE
 
 
 def set_fhk_climate_mode(device: dict, options: dict, mode: str) -> dict:

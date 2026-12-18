@@ -29,9 +29,17 @@ _set_preset = _source_function("climate.py", "async_set_preset_mode",
 
 
 class FhkConfigurationTests(unittest.TestCase):
-    def test_existing_installations_default_to_heat(self):
+    def test_unconfigured_fhk_and_f4hk_default_to_hk(self):
         for model in ("FHK14", "F4HK14"):
-            self.assertEqual(fhk.resolve_fhk_climate_mode(_device(model), {}), "heat")
+            for options in (None, {}, {fhk.CONF_FHK_CLIMATE_MODES: {}}):
+                self.assertEqual(fhk.resolve_fhk_climate_mode(_device(model), options), "heat_cool")
+
+    def test_explicit_heating_and_cooling_choices_remain_unchanged(self):
+        for model in ("FHK14", "F4HK14"):
+            for mode in ("heat", "cool", "heat_cool"):
+                device = _device(model)
+                options = fhk.set_fhk_climate_mode(device, {}, mode)
+                self.assertEqual(fhk.resolve_fhk_climate_mode(device, options), mode)
 
     def test_four_channels_and_gateway_options_are_independent(self):
         a = _device("F4HK14", "FF-F2-6C-81")
@@ -41,7 +49,7 @@ class FhkConfigurationTests(unittest.TestCase):
         updated = fhk.set_fhk_climate_mode(b, updated, "heat_cool")
         self.assertEqual(fhk.resolve_fhk_climate_mode(a, updated), "cool")
         self.assertEqual(fhk.resolve_fhk_climate_mode(b, updated), "heat_cool")
-        self.assertEqual(fhk.resolve_fhk_climate_mode(a, options), "heat")
+        self.assertEqual(fhk.resolve_fhk_climate_mode(a, options), "heat_cool")
         self.assertEqual(updated["other"], True)
         self.assertEqual(updated, json.loads(json.dumps(updated)))
 
@@ -56,7 +64,7 @@ class FhkConfigurationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             fhk.set_fhk_climate_mode(_device(), {}, "dry")
         self.assertEqual(fhk.resolve_fhk_climate_mode(
-            _device(), {fhk.CONF_FHK_CLIMATE_MODES: {"FF-F2-6C-81": "bad"}}), "heat")
+            _device(), {fhk.CONF_FHK_CLIMATE_MODES: {"FF-F2-6C-81": "bad"}}), "heat_cool")
 
     def test_menu_and_translation_keys_present(self):
         for name in ("strings.json", "translations/de.json", "translations/en.json"):
