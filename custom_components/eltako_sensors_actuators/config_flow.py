@@ -554,19 +554,21 @@ class EltakoSensorsActuatorsOptionsFlow(config_entries.OptionsFlow):
                 options=repaired_options,
             )
 
-        # Keep the same native clickable Home Assistant menu UI as the YAML
-        # import sub-menu. A new step ID avoids stale frontend translations
-        # cached for the former radio-button form at options.step.init.
+        # Keep explicit localized labels so stale frontend translations cannot
+        # leave the native HA menu blank.
+        language = str(getattr(getattr(self.hass, "config", None), "language", "de") or "de").lower()
+        is_de = language.startswith("de")
         return self.async_show_menu(
             step_id="main_menu",
-            # Native HA menu, with explicit localized labels so the four
-            # entries never render blank when step translations are stale.
             menu_options={
-                "connection": "Gateway / seriellen Anschluss ändern",
-                "yaml": "EEDTOY YAML importieren oder ersetzen",
-                "room_temperature_assignment": "Raumtemperatursensor zuweisen",
-                "fhk_climate_configuration": "FHK14 / F4HK14 – Heizen / Kühlen",
-                "diagnostics": "Funk / Bus Diagnose",
+                "connection": "Gateway / seriellen Anschluss ändern" if is_de else "Change gateway / serial connection",
+                "yaml": "EEDTOY YAML importieren oder ersetzen" if is_de else "Import or replace EEDTOY YAML",
+                "room_temperature_assignment": "Raumtemperatursensor zuweisen" if is_de else "Assign room temperature sensor",
+                "fhk_climate_configuration": (
+                    "FHK14 / F4HK14 – Modus umstellen (HK, H, K)" if is_de
+                    else "FHK14 / F4HK14 – Change mode (HK, H, K)"
+                ),
+                "diagnostics": "Funk / Bus Diagnose" if is_de else "Radio / bus diagnostics",
             },
         )
 

@@ -69,9 +69,30 @@ class FhkConfigurationTests(unittest.TestCase):
     def test_menu_and_translation_keys_present(self):
         for name in ("strings.json", "translations/de.json", "translations/en.json"):
             options = json.loads((INTEGRATION / name).read_text())["options"]
-            self.assertIn("fhk_climate_configuration", options["step"]["main_menu"]["menu_options"])
+            label = options["step"]["main_menu"]["menu_options"]["fhk_climate_configuration"]
+            expected = ("Modus umstellen (HK, H, K)" if name.endswith("/de.json")
+                        else "Change mode (HK, H, K)")
+            self.assertEqual(label, f"FHK14 / F4HK14 – {expected}")
             self.assertIn("fhk_climate_mode", options["step"]["fhk_climate_direction"]["data"])
             self.assertIn("no_fhk_climate_devices", options["abort"])
+
+
+class FhkMenuRuntimeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_main_menu_matches_language_translations(self):
+        step = _source_function(
+            "config_flow.py", "async_step_init", cls="EltakoSensorsActuatorsOptionsFlow",
+            globals={"FlowResult": dict, "CONF_PORT": "port", "_BACK": "__back__"},
+        )
+        for language in ("de", "en"):
+            with self.subTest(language=language):
+                flow = SimpleNamespace(
+                    config_entry=SimpleNamespace(options={}),
+                    hass=SimpleNamespace(config=SimpleNamespace(language=language)),
+                    async_show_menu=lambda **kwargs: kwargs,
+                )
+                result = await step(flow)
+                labels = json.loads((INTEGRATION / f"translations/{language}.json").read_text())
+                self.assertEqual(result["menu_options"], labels["options"]["step"]["main_menu"]["menu_options"])
 
 
 class FhkModeTests(unittest.IsolatedAsyncioTestCase):

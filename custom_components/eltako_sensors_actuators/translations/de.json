@@ -135,7 +135,7 @@
           "yaml": "EEDTOY YAML importieren oder ersetzen",
           "diagnostics": "Funk / Bus Diagnose",
           "room_temperature_assignment": "Raumtemperatursensor zuweisen",
-          "fhk_climate_configuration": "FHK14 / F4HK14 – Heizen / Kühlen"
+          "fhk_climate_configuration": "FHK14 / F4HK14 – Modus umstellen (HK, H, K)"
         }
       },
       "fhk_climate_configuration": {

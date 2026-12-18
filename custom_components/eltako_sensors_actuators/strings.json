@@ -32,7 +32,7 @@
           "room_temperature_assignment": "Assign room temperature sensor"
         },
         "data": {
-          "menu_choice": "Funktion auswählen"
+          "menu_choice": "Choose function"
         }
       },
       "connection": {
@@ -135,7 +135,7 @@
           "yaml": "Import or replace EEDTOY YAML",
           "diagnostics": "Radio / bus diagnostics",
           "room_temperature_assignment": "Assign room temperature sensor",
-          "fhk_climate_configuration": "FHK14 / F4HK14 – Heating / cooling"
+          "fhk_climate_configuration": "FHK14 / F4HK14 – Change mode (HK, H, K)"
         }
       },
       "fhk_climate_configuration": {
