@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .localization import display_label, gateway_label
+
 from .model_identity import device_identity_text, technical_device_type, is_model, is_window_contact_profile
 
 from typing import Any
@@ -357,7 +359,7 @@ class EltakoGatewayEntity(Entity):
 
     def __init__(self, gateway, name: str, unique_suffix: str) -> None:
         self.gateway = gateway
-        self._attr_name = name
+        self._attr_name = gateway_label(gateway, name)
         self._attr_unique_id = f"{DOMAIN}_{gateway.entry_id}_gateway_{unique_suffix}".lower()
 
     @property
@@ -501,6 +503,14 @@ class EltakoYamlEntity(EltakoBaseEntity):
         if suffix:
             base = f"{base}_{suffix}".lower().replace(" ", "_").replace("/", "_")
         self._attr_unique_id = f"{DOMAIN}_{gateway.entry_id}_{base}"
+        # The suffix above is part of the historical registry identity.
+        # Translate only the visible label, never the ID or imported name.
+        if suffix:
+            visible_suffix = display_label(gateway, suffix)
+            self._attr_name = (
+                entity_name[:-len(suffix)] + visible_suffix
+                if entity_name.endswith(suffix) else entity_name
+            )
         self._attr_extra_state_attributes = {
             "eltako_id": device.get("id"),
             "eep": device.get("eep"),

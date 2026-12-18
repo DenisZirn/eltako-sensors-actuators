@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .localization import display_label, localized_error
+
 from .model_identity import device_identity_text, technical_device_type, is_model
 
 import logging
@@ -278,7 +280,7 @@ class EltakoReconnectGatewayButton(EltakoGatewayEntity, ButtonEntity):
             _LOGGER.info("ELTAKO gateway reconnect completed: entry=%s port=%s", self.gateway.entry_id, self.gateway.port)
         except Exception as err:
             _LOGGER.exception("ELTAKO gateway reconnect failed: entry=%s port=%s", self.gateway.entry_id, self.gateway.port)
-            raise HomeAssistantError(f"ELTAKO Gateway konnte nicht neu verbunden werden: {err}") from err
+            raise HomeAssistantError(localized_error(self.gateway, f"ELTAKO Gateway konnte nicht neu verbunden werden: {err}")) from err
 
 
 class EltakoTeachInButton(EltakoYamlEntity, ButtonEntity):
@@ -292,7 +294,7 @@ class EltakoTeachInButton(EltakoYamlEntity, ButtonEntity):
         # Keep a functional fallback entity name. If HA has stale translations
         # and _attr_name is absent, HA displays only the physical device name.
         # Do not alter unique_id: it was already computed by EltakoYamlEntity.
-        self._attr_name = label
+        self._attr_name = display_label(gateway, label)
         self._teach_in_command = command
         self._attr_icon = icon
 
@@ -327,7 +329,7 @@ class EltakoTeachInButton(EltakoYamlEntity, ButtonEntity):
             ok = await self.gateway.async_send_actuator_command(self.device_config, command)
         if not ok:
             reason = self.gateway.last_send_error or "unbekannter Fehler"
-            raise HomeAssistantError(f"ELTAKO Lern-/Anlerntelegramm konnte nicht gesendet werden: {reason}")
+            raise HomeAssistantError(localized_error(self.gateway, f"ELTAKO Lern-/Anlerntelegramm konnte nicht gesendet werden: {reason}"))
         _LOGGER.info(
             "ELTAKO teach-in/anlern command sent: command=%s gateway_type=%s device_id=%s sender_id=%s sender_eep=%s",
             command,
@@ -348,7 +350,7 @@ class EltakoFrgbwFreeProfileTeachInButton(EltakoYamlEntity, ButtonEntity):
     def __init__(self, gateway, device: dict[str, Any]) -> None:
         super().__init__(gateway, device, suffix="Lerntelegramm senden")
         self._attr_translation_key = "send_teach_in"
-        self._attr_name = "Lerntelegramm senden"
+        self._attr_name = display_label(gateway, "Lerntelegramm senden")
         self._attr_icon = "mdi:palette"
 
     async def async_press(self) -> None:
@@ -363,7 +365,7 @@ class EltakoFrgbwFreeProfileTeachInButton(EltakoYamlEntity, ButtonEntity):
         ok = await self.gateway.async_send_actuator_command(self.device_config, "frgbw_free_profile_teach_in")
         if not ok:
             reason = self.gateway.last_send_error or "unbekannter Fehler"
-            raise HomeAssistantError(f"ELTAKO FRGBW-Freiprofil-Lerntelegramm konnte nicht gesendet werden: {reason}")
+            raise HomeAssistantError(localized_error(self.gateway, f"ELTAKO FRGBW-Freiprofil-Lerntelegramm konnte nicht gesendet werden: {reason}"))
         _LOGGER.info(
             "ELTAKO FRGBW teach-in sent: device_id=%s sender_id=%s",
             self.device_config.get("id"),

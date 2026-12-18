@@ -1,6 +1,8 @@
 """Independent priority control for learned-sensor A5-10-06 heaters."""
 from __future__ import annotations
 
+from .localization import localized_error
+
 from .model_identity import device_identity_text, technical_device_type, is_model
 
 from datetime import datetime, timezone
@@ -84,6 +86,7 @@ class EltakoHeatingPrioritySelect(EltakoYamlEntity, SelectEntity):
     """Desired controller priority; not a confirmed relay/actuator state."""
 
     _attr_icon = "mdi:priority-high"
+    _attr_translation_key = "heating_priority"
     _attr_options = list(PRIORITY_OPTIONS.values())
 
     def __init__(self, gateway, device: dict[str, Any]) -> None:
@@ -145,10 +148,10 @@ class EltakoHeatingPrioritySelect(EltakoYamlEntity, SelectEntity):
         reverse = {label: key for key, label in PRIORITY_OPTIONS.items()}
         mode = reverse.get(option)
         if mode is None:
-            raise HomeAssistantError("Ungültige Heizungspriorität")
+            raise HomeAssistantError(localized_error(self.gateway, "Ungültige Heizungspriorität"))
         if not self.available:
             raise HomeAssistantError(
-                "Priorität ist für diese Gerätekonfiguration nicht verfügbar"
+                localized_error(self.gateway, "Priorität ist für diese Gerätekonfiguration nicht verfügbar")
             )
         self._last_sender = self.device_config.get("sender_id")
         self._last_error = None
@@ -175,7 +178,7 @@ class EltakoHeatingPrioritySelect(EltakoYamlEntity, SelectEntity):
             if not ok:
                 self._last_error = self.gateway.last_send_error or "Übertragung fehlgeschlagen"
                 self.async_write_ha_state()
-                raise HomeAssistantError(self._last_error)
+                raise HomeAssistantError(localized_error(self.gateway, self._last_error))
         else:
             self._last_telegram = f"DB0=0x{PRIORITY_BYTES[mode]:02X}"
             # Dispatch triggers the existing Climate current target/room path.

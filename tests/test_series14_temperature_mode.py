@@ -14,6 +14,7 @@ from test_fhk61_family_feedback_runtime import _source_function
 from test_fks_sv_room_temperature import INTEGRATION, PKG, _load, eep10, const
 
 
+localization = _load(f"{PKG}.localization", INTEGRATION / "localization.py")
 priority = _load(f"{PKG}.heating_priority", INTEGRATION / "heating_priority.py")
 operating_mode = _load(
     f"{PKG}.bus.operating_mode", INTEGRATION / "bus" / "operating_mode.py"
@@ -31,6 +32,7 @@ _set_temperature = _source_function(
         "HVACMode": SimpleNamespace(HEAT="heat", OFF="off"),
         "ATTR_TEMPERATURE": "temperature", "PRESET_HOME": "home",
         "HomeAssistantError": _HomeAssistantError,
+        "localized_error": localization.localized_error,
         "_coerce_ha_temperature_to_celsius": _source_function(
             "climate.py", "_coerce_ha_temperature_to_celsius"
         ),
@@ -202,3 +204,4 @@ class Series14TemperatureModeTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

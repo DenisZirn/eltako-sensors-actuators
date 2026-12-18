@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .localization import localized_error
+
 from .model_identity import device_identity_text
 
 import math
@@ -133,6 +135,7 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
 
 
 class EltakoClimate(EltakoYamlEntity, ClimateEntity):
+    _attr_translation_key = "controller"
     _attr_hvac_modes = [HVACMode.OFF, HVACMode.HEAT]
     _attr_hvac_mode = HVACMode.OFF
     # HA 2026.11+: expose native temperature properties without using deprecated names.
@@ -1407,7 +1410,7 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
         if hvac_mode not in self._attr_hvac_modes:
-            raise HomeAssistantError(f"Nicht unterstuetzter HVAC-Modus: {hvac_mode}")
+            raise HomeAssistantError(localized_error(self.gateway, f"Nicht unterstuetzter HVAC-Modus: {hvac_mode}"))
         if self._is_fks_sv or self._is_fks_hora:
             # Do not transmit blindly: the battery-powered valve may be asleep.
             self._attr_hvac_mode = hvac_mode
@@ -1422,7 +1425,7 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
         )
         if not ok:
             detail = self.gateway.last_send_error or "unbekannter Fehler"
-            raise HomeAssistantError(f"ELTAKO Klima-Telegramm konnte nicht gesendet werden: {detail}")
+            raise HomeAssistantError(localized_error(self.gateway, f"ELTAKO Klima-Telegramm konnte nicht gesendet werden: {detail}"))
         self._attr_hvac_mode = hvac_mode
         if not self._is_fks_sv:
             self._fhk_heater_mode = "off" if hvac_mode == HVACMode.OFF else "normal"
@@ -1432,7 +1435,7 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
         if self._is_fks_sv or self._is_fks_hora or preset_mode not in (self._attr_preset_modes or []):
-            raise HomeAssistantError(f"Nicht unterstuetzte ELTAKO-Betriebsart: {preset_mode}")
+            raise HomeAssistantError(localized_error(self.gateway, f"Nicht unterstuetzte ELTAKO-Betriebsart: {preset_mode}"))
 
         command_mode = {
             PRESET_HOME: "normal",
@@ -1446,7 +1449,7 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
         )
         if not ok:
             detail = self.gateway.last_send_error or "unbekannter Fehler"
-            raise HomeAssistantError(f"ELTAKO Betriebsart-Telegramm konnte nicht gesendet werden: {detail}")
+            raise HomeAssistantError(localized_error(self.gateway, f"ELTAKO Betriebsart-Telegramm konnte nicht gesendet werden: {detail}"))
         self._attr_preset_mode = preset_mode
         self._attr_hvac_mode = HVACMode.HEAT
         self._fhk_heater_mode = {
@@ -1463,7 +1466,7 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
             max_c=float(self._attr_max_temp or 40),
         )
         if temperature is None:
-            raise HomeAssistantError("Keine gueltige Zieltemperatur uebergeben")
+            raise HomeAssistantError(localized_error(self.gateway, "Keine gueltige Zieltemperatur uebergeben"))
         if self._is_futh55_controller:
             # The physical FUTH dial permits only half-degree setpoints.
             # Apply the same grid to service calls before sending, preserving
@@ -1501,7 +1504,7 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
             if controller_profile == "series14_f64" and outgoing_room_temperature is None:
                 self._last_error = "Externe Raumtemperatur nicht verfügbar; Temperaturtelegramm nicht gesendet."
                 self.schedule_update_ha_state()
-                raise HomeAssistantError(self._last_error)
+                raise HomeAssistantError(localized_error(self.gateway, self._last_error))
             was_manual = self._priority_manual_active()
             if was_manual:
                 resume_priority = default_priority_mode(self.device_config, self._entry_options())
@@ -1522,7 +1525,7 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
                 detail = self.gateway.last_send_error or "unbekannter Fehler"
                 self._last_error = f"ELTAKO Temperatur-Telegramm konnte nicht gesendet werden: {detail}"
                 self.schedule_update_ha_state()
-                raise HomeAssistantError(self._last_error)
+                raise HomeAssistantError(localized_error(self.gateway, self._last_error))
             self._target_temperature = temperature
             if controller_profile != "series14_f64":
                 self._last_f64_target_tx = None
@@ -1559,7 +1562,7 @@ class EltakoClimate(EltakoYamlEntity, ClimateEntity):
                         f"konnte nicht gesendet werden: {detail}"
                     )
                     self.schedule_update_ha_state()
-                    raise HomeAssistantError(self._last_error)
+                    raise HomeAssistantError(localized_error(self.gateway, self._last_error))
             self._attr_hvac_mode = HVACMode.HEAT
             if not self._is_fks_sv:
                 self._fhk_heater_mode = heater_mode

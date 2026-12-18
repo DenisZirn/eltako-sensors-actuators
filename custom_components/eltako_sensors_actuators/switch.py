@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .localization import localized_error
+
 import logging
 from typing import Any
 
@@ -80,8 +82,8 @@ class EltakoSwitch(EltakoYamlEntity, SwitchEntity):
         ok = await self.gateway.async_send_actuator_command(self.device_config, command)
         if not ok:
             raise HomeAssistantError(
-                "ELTAKO Schreibfunktion ist fuer diesen Schaltaktor noch nicht implementiert. "
-                "Die Entitaet wurde aus dem YAML angelegt, aber das Senden von Telegrammen wird im naechsten Schritt hardwareseitig validiert."
+                localized_error(self.gateway, "ELTAKO Schreibfunktion ist fuer diesen Schaltaktor noch nicht implementiert. "
+                "Die Entitaet wurde aus dem YAML angelegt, aber das Senden von Telegrammen wird im naechsten Schritt hardwareseitig validiert.")
             )
 
     async def async_will_remove_from_hass(self) -> None:

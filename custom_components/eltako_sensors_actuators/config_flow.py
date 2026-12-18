@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .localization import display_label, is_german
+
 import logging
 import re
 from pathlib import Path
@@ -449,7 +451,7 @@ class EltakoSensorsActuatorsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN)
         errors: dict[str, str] = {}
         serial_ports = await self.hass.async_add_executor_job(_list_serial_ports)
         port_choices = {port: meta["label"] for port, meta in serial_ports.items()}
-        port_choices[MANUAL_PORT] = "Manuell eingeben / Netzwerkpfad"
+        port_choices[MANUAL_PORT] = display_label(self.hass, "Manuell eingeben / Netzwerkpfad")
         default_port = next(iter(serial_ports), MANUAL_PORT)
 
         if user_input is not None:
@@ -552,6 +554,7 @@ class EltakoSensorsActuatorsOptionsFlow(config_entries.OptionsFlow):
                 options=repaired_options,
             )
 
+        is_de = is_german(self.hass)
         # Keep the same native clickable Home Assistant menu UI as the YAML
         # import sub-menu. A new step ID avoids stale frontend translations
         # cached for the former radio-button form at options.step.init.
@@ -560,10 +563,10 @@ class EltakoSensorsActuatorsOptionsFlow(config_entries.OptionsFlow):
             # Native HA menu, with explicit localized labels so the four
             # entries never render blank when step translations are stale.
             menu_options={
-                "connection": "Gateway / seriellen Anschluss ändern",
-                "yaml": "EEDTOY YAML importieren oder ersetzen",
-                "room_temperature_assignment": "Raumtemperatursensor zuweisen",
-                "diagnostics": "Funk / Bus Diagnose",
+                "connection": "Gateway / seriellen Anschluss ändern" if is_de else "Change gateway / serial connection",
+                "yaml": "EEDTOY YAML importieren oder ersetzen" if is_de else "Import or replace EEDTOY YAML",
+                "room_temperature_assignment": "Raumtemperatursensor zuweisen" if is_de else "Assign room temperature sensor",
+                "diagnostics": "Funk / Bus Diagnose" if is_de else "Radio / bus diagnostics",
             },
         )
 
@@ -588,15 +591,20 @@ class EltakoSensorsActuatorsOptionsFlow(config_entries.OptionsFlow):
         return current_options
 
     def _notify_saved(self, device_count: int, gateway_label: str | None = None) -> None:
-        gateway_line = f"\n\nAusgewaehlter Gateway-Block: {gateway_label}" if gateway_label else ""
-        suffix = "Geraet" if device_count == 1 else "Geraete"
+        german = is_german(self.hass)
+        gateway_label = display_label(self.hass, gateway_label) if gateway_label else None
+        gateway_line = ("\n\n" + ("Ausgewählter Gateway-Block: " if german else "Selected gateway block: ") + gateway_label) if gateway_label else ""
+        suffix = ("Gerät" if device_count == 1 else "Geräte") if german else ("device" if device_count == 1 else "devices")
+        message = (
+            f"EEDTOY YAML wurde gespeichert. Importiert: {device_count} {suffix}.{gateway_line}\n\n"
+            "Die Integration wird jetzt automatisch neu geladen; neue oder geänderte Entitäten erscheinen direkt."
+        ) if german else (
+            f"EEDTOY YAML saved. Imported: {device_count} {suffix}.{gateway_line}\n\n"
+            "The integration will now reload automatically; new or modified entities will appear immediately."
+        )
         persistent_notification.async_create(
             self.hass,
-            (
-                f"EEDTOY YAML wurde gespeichert. Importiert: {device_count} {suffix}."
-                f"{gateway_line}\n\n"
-                "Die Integration wird jetzt automatisch neu geladen; neue oder geaenderte Entities erscheinen direkt."
-            ),
+            message,
             title="ELTAKO Sensors & Actuators",
             notification_id=f"{DOMAIN}_yaml_saved_{self.config_entry.entry_id}",
         )
@@ -1084,7 +1092,7 @@ class EltakoSensorsActuatorsOptionsFlow(config_entries.OptionsFlow):
 
         self._pending_yaml_text = normalized_text
         self._pending_yaml_path = yaml_path
-        self._pending_gateway_choices = _gateway_choice_map(gateways)
+        self._pending_gateway_choices = {key: display_label(self.hass, label) for key, label in _gateway_choice_map(gateways).items()}
         return await self.async_step_yaml_gateway(), errors
 
     async def async_step_yaml(self, user_input: dict[str, Any] | None = None) -> FlowResult:

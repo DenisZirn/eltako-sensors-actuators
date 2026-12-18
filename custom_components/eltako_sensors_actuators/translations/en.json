@@ -286,7 +286,12 @@
         "name": "Brightness"
       },
       "movement_detection": {
-        "name": "Movement detection"
+        "name": "Movement detection",
+        "state": {
+          "halbautomatisch": "Semi-automatic",
+          "vollautomatisch": "Fully automatic",
+          "keine Bewegung": "No movement"
+        }
       },
       "battery_voltage": {
         "name": "Battery voltage"
@@ -295,7 +300,12 @@
         "name": "Target temperature"
       },
       "operating_mode": {
-        "name": "Operating mode"
+        "name": "Operating mode",
+        "state": {
+          "Heizbetrieb": "Heating",
+          "Kuehlbetrieb": "Cooling",
+          "Aus": "Off"
+        }
       },
       "humidity": {
         "name": "Humidity"
@@ -334,6 +344,25 @@
       },
       "voltage": {
         "name": "Voltage"
+      },
+      "night_setback": {
+        "name": "Night setback"
+      },
+      "frw_status": {
+        "name": "Smoke status",
+        "state": {
+          "Frei": "Clear",
+          "Rauchalarm": "Smoke alarm"
+        }
+      },
+      "fae_operating_mode": {
+        "name": "Operating mode",
+        "state": {
+          "Normalbetrieb": "Normal mode",
+          "Nachtabsenkung": "Night setback",
+          "Absenkbetrieb": "Reduced mode",
+          "Aus / Frostschutz": "Off / frost protection"
+        }
       }
     },
     "button": {
@@ -344,6 +373,205 @@
     "fan": {
       "f2l14": {
         "name": "Fan"
+      }
+    },
+    "select": {
+      "heating_priority": {
+        "name": "Priority",
+        "state": {
+          "Zentral (C)": "Central (C)",
+          "Automatisch (A)": "Automatic (A)",
+          "Manuell (M)": "Manual (M)",
+          "Begrenzt ±3 K (L)": "Limited ±3 K (L)"
+        }
+      }
+    },
+    "climate": {
+      "controller": {
+        "name": "Climate controller",
+        "state_attributes": {
+          "betriebsart_de": {
+            "name": "Operating mode",
+            "state": {
+              "Normalbetrieb": "Normal mode",
+              "Nachtabsenkung": "Night setback",
+              "Absenkbetrieb": "Reduced mode",
+              "Aus / Frostschutz": "Off / frost protection",
+              "Heizbetrieb": "Heating",
+              "Aus": "Off",
+              "Unbekannt": "Unknown"
+            }
+          },
+          "betriebsart_sender_id": {
+            "name": "Operating mode sender ID"
+          },
+          "betriebsart_einlernen": {
+            "name": "Operating mode teach-in",
+            "state": {
+              "EEDTOY FG4 / Funktion 30": "EEDTOY FG4 / function 30",
+              "Separater Funk-Lernvorgang am FHK61": "Separate radio teach-in on FHK61"
+            }
+          },
+          "betriebsart_aktor_bestaetigt": {
+            "name": "Operating mode confirmed by actuator"
+          },
+          "protokoll_temperatureinheit": {
+            "name": "Protocol temperature unit"
+          },
+          "ha_temperatureinheit": {
+            "name": "HA temperature unit"
+          },
+          "relais_ein": {
+            "name": "Relay on"
+          },
+          "fhk61_betriebsart_rueckmeldung": {
+            "name": "FHK61 operating mode feedback"
+          },
+          "fhk61_betriebsart_rueckmeldung_zeit": {
+            "name": "FHK61 feedback time"
+          },
+          "fhk61_relaiszustand_bestaetigt": {
+            "name": "FHK61 relay state confirmed"
+          },
+          "ventilstellung": {
+            "name": "Valve position"
+          },
+          "befehl_ausstehend": {
+            "name": "Command pending"
+          },
+          "ventil_blockiert": {
+            "name": "Valve obstructed"
+          },
+          "fenster_offen": {
+            "name": "Window open"
+          },
+          "kontakt_offen": {
+            "name": "Contact open"
+          },
+          "batterie_niedrig": {
+            "name": "Low battery"
+          },
+          "temperaturfehler": {
+            "name": "Temperature sensor fault"
+          },
+          "energiespeicher_geladen": {
+            "name": "Energy storage charged"
+          },
+          "energiereserve_ausreichend": {
+            "name": "Energy reserve sufficient"
+          },
+          "letzter_empfang": {
+            "name": "Last reception"
+          },
+          "letzte_antwort": {
+            "name": "Last response"
+          },
+          "letztes_einlernen": {
+            "name": "Last teach-in"
+          },
+          "letzter_fehler": {
+            "name": "Last error"
+          },
+          "erfolgreiche_antworten": {
+            "name": "Successful responses"
+          },
+          "kommunikationsstatus": {
+            "name": "Communication status",
+            "state": {
+              "verbunden": "Connected",
+              "Warten auf erstes FKS-SV-Telegramm": "Waiting for first FKS-SV telegram"
+            }
+          },
+          "temperaturquelle_konfiguriert": {
+            "name": "Configured temperature source",
+            "state": {
+              "Extern": "External",
+              "Intern": "Internal",
+              "Bestehend / eingelernt": "Existing / learned"
+            }
+          },
+          "temperaturquelle_konfigurationsursprung": {
+            "name": "Configuration origin"
+          },
+          "temperaturquelle_tatsaechlich": {
+            "name": "Actual temperature source",
+            "state": {
+              "Extern": "External",
+              "Intern": "Internal",
+              "Bestehend / eingelernt": "Existing / learned"
+            }
+          },
+          "externe_temperatur_entity": {
+            "name": "External temperature entity"
+          },
+          "aktuelle_externe_raumtemperatur": {
+            "name": "Current external room temperature"
+          },
+          "native_raumtemperatur": {
+            "name": "Native room temperature"
+          },
+          "verwendete_isttemperatur": {
+            "name": "Room temperature used"
+          },
+          "zuletzt_gesendete_isttemperatur": {
+            "name": "Last transmitted current temperature"
+          },
+          "zuletzt_gesendete_solltemperatur": {
+            "name": "Last transmitted target temperature"
+          },
+          "letztes_controllertelegramm": {
+            "name": "Last controller telegram"
+          },
+          "letzte_controllerantwort": {
+            "name": "Last controller response"
+          },
+          "temperaturquellen_status": {
+            "name": "Temperature source status",
+            "state": {
+              "Normalbetrieb": "Normal mode",
+              "Fallback": "Fallback",
+              "Fehler": "Error"
+            }
+          },
+          "interne_fks_sv_temperatur": {
+            "name": "Internal FKS-SV temperature"
+          },
+          "interne_aktor_temperatur": {
+            "name": "Internal actuator temperature"
+          },
+          "protokoll_isttemperatur": {
+            "name": "Protocol current temperature"
+          },
+          "protokoll_temperatur_begrenzt": {
+            "name": "Protocol temperature limited"
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "dump_gateway_state": {
+      "name": "Dump gateway state",
+      "description": "Writes the gateway state to the Home Assistant log for debugging."
+    },
+    "probe_gateway": {
+      "name": "Probe gateway",
+      "description": "Probes the gateway again and logs its type and base ID.",
+      "fields": {
+        "entry_id": {
+          "name": "Config entry ID",
+          "description": "Optional ID; if omitted, all gateways are included."
+        }
+      }
+    },
+    "reload_config": {
+      "name": "Reload ELTAKO configuration",
+      "description": "Reloads one or all ELTAKO configuration entries.",
+      "fields": {
+        "entry_id": {
+          "name": "Config entry ID",
+          "description": "Optional ID; if omitted, all gateways are included."
+        }
       }
     }
   }
